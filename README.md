@@ -69,7 +69,7 @@ npm run pack:adapter
 See [publication preparation](docs/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 0.10.117 (2026-11-28)
 
 - Fix the ioBroker object hierarchy by creating the `devices` folder.
 - Correct map selection state roles.
@@ -103,14 +103,6 @@ See [publication preparation](docs/PUBLISHING.md) for the remaining release requ
 - Use compatible SemVer ranges for 14 runtime dependencies.
 - Update release and dependency-security documentation.
 - Verify 62 adapter tests, 61 package checks and a clean npm audit.
-
-### 0.10.112
-
-- Wait for the actual MQTT/XMPP ready event before confirming robot connectivity.
-- Add connection timeouts and bounded cleanup for failed connection attempts.
-- Improve session handling and error recovery.
-- Add connection readiness and timeout tests.
-- Verify connectivity and status updates with Luna and Sky.
 
 Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 

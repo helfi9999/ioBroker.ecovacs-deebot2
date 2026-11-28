@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.116",
+    "version": "0.10.117",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.117": {
+        "en": "Fix the ioBroker object hierarchy by creating the `devices` folder.\nCorrect map selection state roles.\nUse plain-string object names for ioBroker object structure compatibility.\nAdd regression tests for the corrected object structure.",
+        "de": "Korrigieren Sie die ioBroker-Objekthierarchie im Ordner „Geräte“.\nRichtige Kartenauswahlstatusrollen.\nVerwenden Sie einfache Objektnamen, um die IOBroker-Struktur zu nutzen.\nRegressionstests für die korrigierte Objektstruktur",
+        "ru": "Исправьте иерархию объектов IOBroker, создав папку `devices`.\nПравильный выбор ролей штатов на карте.\nИспользуйте простые строковые имена объектов для совместимости структуры объектов IOBroker.\nДобавьте регрессионные тесты для скорректированной структуры объекта.",
+        "pt": "Corrija a hierarquia de objetos IOBroker criando a pasta `devices`.\nFunções de estado corretas do mapa.\nUse nomes de objetos de string simples para compatibilidade com IOBroker.\nAdicione testes de regressão à estrutura corrigida.",
+        "nl": "Herstel de ioBroker-objecthiërarchie door de map `devices` aan te maken.\nJuiste statusrollen voor kaartselectie.\nGebruik eenvoudige objectnamen voor compatibiliteit met de IOBroker-objectstructuur.\nVoeg regressietests toe voor de gecorrigeerde objectstructuur.",
+        "fr": "Corrigez la hiérarchie des objets d'IObroker en créant le dossier Devices.\nRôles des États pour le bon choix de carte.\nUtilisez des noms d'objets en chaîne simple pour les rendre compatibles avec IOBroker.\nAjoutez des tests de régression pour corriger la structure.",
+        "it": "Corregge gli oggetti IOBroker creando la cartella `devices`.\nRuoli di selezione corretta delle mappe.\nUsa nomi di oggetti semplici per la compatibilità della struttura IOBroker.\nAggiunga test di regressione per la struttura corretta.",
+        "es": "Fije la jerarquía de objetos de IOBroker creando la carpeta «Devices».\nSelección correcta de mapas, roles estatales.\nUtilice nombres de objetos en cadena plana para la estructura de objetos de IOBroker.\nAñada pruebas de regresión a la estructura de objetos corregida",
+        "pl": "Napraw hierarchię obiektów ioBroker, tworząc folder `devices`.\nPrawidłowe role stanu wyboru mapy.\nUżywaj nazw obiektów typu plain-string dla zgodności struktury obiektów ioBroker.\nDodaj testy regresji dla skorygowanej struktury obiektu.",
+        "uk": "Виправте ієрархію об'єктів IObroker, створивши папку `devices`.\nПравильні ролі стану вибору карти.\nВикористовуйте імена об'єктів із звичайним рядком для сумісності структури об'єктів IObroker.\nДодайте регресійні тести для виправленої структури об'єкта.",
+        "zh-cn": "通过创建 “设备” 文件夹来修复 IOBroker 对象层次结构。\n更正地图选择状态角色。\n使用纯字符串对象名称来兼容 IOBroker 对象结构。\n为校正后的对象结构添加回归测试。"
+      },
       "0.10.116": {
         "en": "Use official ioBroker GitHub Actions for adapter checks and tests.\nAdd the standard test:unit command while preserving existing unit tests.\nImprove compatibility with the ioBroker repository checker.",
         "de": "Nutze offizielle ioBroker GitHub Actions für Adaptertests.\nFügen Sie den Standardbefehl test:unit hinzu und behalten Sie die Tests bei.\nVerbessern Sie die Kompatibilität mit dem ioBroker Repository-Checker.",
