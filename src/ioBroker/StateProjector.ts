@@ -1057,7 +1057,7 @@ export class StateProjector {
       }
     }
     await this.adapter.extendObjectAsync("devices", {
-      type: "channel",
+      type: "folder",
       common: { name: this.localizedName("Geräte") },
       native: {},
     });

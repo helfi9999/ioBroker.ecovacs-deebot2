@@ -57,7 +57,7 @@ void test("robot creation creates the devices parent channel first", async () =>
 
   assert.ok(parentIndex >= 0, "devices channel must exist");
   assert.ok(deviceIndex > parentIndex, "device must follow parent channel");
-  assert.equal(created[parentIndex].type, "channel");
+  assert.equal(created[parentIndex].type, "folder");
   assert.equal(created[deviceIndex].type, "device");
 });
 
