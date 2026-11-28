@@ -69,6 +69,13 @@ npm run pack:adapter
 See [publication preparation](docs/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
+### **WORK IN PROGRESS**
+
+- Fix the ioBroker object hierarchy by creating the `devices` folder.
+- Correct map selection state roles.
+- Use plain-string object names for ioBroker object structure compatibility.
+- Add regression tests for the corrected object structure.
+
 ### 0.10.116 (2026-11-28)
 
 - Use official ioBroker GitHub Actions for adapter checks and tests.
