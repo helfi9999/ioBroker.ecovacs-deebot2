@@ -225,14 +225,14 @@ class EcovacsDeebot2 extends utils.Adapter {
     await this.extendObjectAsync("info", {
       type: "channel",
       common: {
-        name: { de: "Adapterinformationen", en: "Adapter information" },
+        name: "Adapter information",
       },
       native: {},
     });
     await this.extendObjectAsync("info.connection", {
       type: "state",
       common: {
-        name: { de: "Ecovacs-Cloud verbunden", en: "Ecovacs cloud connected" },
+        name: "Ecovacs cloud connected",
         type: "boolean",
         role: "indicator.connected",
         read: true,
@@ -243,13 +243,13 @@ class EcovacsDeebot2 extends utils.Adapter {
     });
     await this.extendObjectAsync("auth", {
       type: "channel",
-      common: { name: { de: "Anmeldung", en: "Authentication" } },
+      common: { name: "Authentication" },
       native: {},
     });
     await this.extendObjectAsync("auth.status", {
       type: "state",
       common: {
-        name: { de: "Anmeldestatus", en: "Authentication status" },
+        name: "Authentication status",
         type: "string",
         role: "text",
         read: true,
@@ -261,7 +261,7 @@ class EcovacsDeebot2 extends utils.Adapter {
     await this.extendObjectAsync("auth.message", {
       type: "state",
       common: {
-        name: { de: "Anmeldemeldung", en: "Authentication message" },
+        name: "Authentication message",
         type: "string",
         role: "text",
         read: true,

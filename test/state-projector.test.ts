@@ -17,6 +17,160 @@ import {
 } from "../src/ioBroker/StateProjector";
 import { testTimerService } from "./TimerService";
 
+void test("robot creation creates the devices parent channel first", async () => {
+  const created: Array<{ id: string; type: string }> = [];
+
+  const adapter = {
+    namespace: "ecovacs-deebot2.0",
+    config: {},
+    getForeignObjectsAsync: () => Promise.resolve({}),
+    getObjectAsync: () => Promise.resolve(null),
+    getStateAsync: () => Promise.resolve(null),
+    setStateAsync: () => Promise.resolve(),
+    extendObjectAsync: (id: string, object: { type: string }) => {
+      created.push({ id, type: object.type });
+      return Promise.resolve();
+    },
+  };
+
+  const projector = new StateProjector(adapter as never, new EventBus());
+  const internal = projector as unknown as {
+    robotObjectIds: Map<string, string>;
+    createRobot(robot: unknown): Promise<void>;
+  };
+
+  internal.robotObjectIds.set("robot-test", "TestRobot");
+
+  await internal.createRobot({
+    id: "robot-test",
+    name: "TestRobot",
+    model: "test",
+    modelCode: "test",
+    deviceClass: "test",
+    raw: {},
+  });
+
+  const parentIndex = created.findIndex((entry) => entry.id === "devices");
+  const deviceIndex = created.findIndex(
+    (entry) => entry.id === "devices.TestRobot",
+  );
+
+  assert.ok(parentIndex >= 0, "devices channel must exist");
+  assert.ok(deviceIndex > parentIndex, "device must follow parent channel");
+  assert.equal(created[parentIndex].type, "channel");
+  assert.equal(created[deviceIndex].type, "device");
+});
+
+void test("floor selection definitions use compatible ioBroker roles", async () => {
+  const objects = new Map<
+    string,
+    {
+      common?: { role?: string; read?: boolean; write?: boolean };
+    }
+  >();
+
+  const adapter = {
+    namespace: "ecovacs-deebot2.0",
+    config: {},
+    getForeignObjectsAsync: () => Promise.resolve({}),
+    getObjectAsync: () => Promise.resolve(null),
+    extendObjectAsync: (
+      id: string,
+      obj: { common?: { role?: string; read?: boolean; write?: boolean } },
+    ) => {
+      objects.set(id, obj);
+      return Promise.resolve();
+    },
+    getStateAsync: () => Promise.resolve(null),
+    setStateAsync: async () => {},
+  };
+
+  const projector = new StateProjector(adapter as never, new EventBus());
+  const internal = projector as unknown as {
+    robotObjectIds: Map<string, string>;
+    createRobot(robot: unknown): Promise<void>;
+  };
+
+  internal.robotObjectIds.set("robot-test", "TestRobot");
+
+  // Full initialization needs additional adapter services.
+  // Capture the definitions that are reached before those services.
+  await internal.createRobot({
+    id: "robot-test",
+    name: "TestRobot",
+    model: "test",
+    modelCode: "test",
+    deviceClass: "test",
+    raw: {},
+  });
+
+  const selected = objects.get("devices.TestRobot.map.multiFloor.selectedId");
+  assert.ok(selected, "selectedId must be created");
+  assert.equal(selected.common?.role, "text");
+  assert.equal(selected.common?.read, true);
+  assert.equal(selected.common?.write, true);
+});
+
+void test("floor selection switch remains readable and writable", async () => {
+  const objects = new Map<
+    string,
+    {
+      common?: { role?: string; read?: boolean; write?: boolean };
+    }
+  >();
+
+  const adapter = {
+    extendObjectAsync: (
+      id: string,
+      obj: { common?: { role?: string; read?: boolean; write?: boolean } },
+    ) => {
+      objects.set(id, obj);
+      return Promise.resolve();
+    },
+    getObjectAsync: () => Promise.resolve(null),
+    getStateAsync: () => Promise.resolve(null),
+    setStateAsync: () => Promise.resolve(),
+  };
+
+  const projector = new StateProjector(adapter as never, new EventBus());
+  const internal = projector as unknown as {
+    robotObjectIds: Map<string, string>;
+    selectedFloorIds: Map<string, string>;
+    floorSnapshots: Map<string, Map<string, unknown>>;
+    writeFloorSnapshot(
+      robotId: string,
+      snapshot: unknown,
+      floors: Map<string, unknown>,
+    ): Promise<void>;
+  };
+
+  internal.robotObjectIds.set("robot-test", "TestRobot");
+
+  // The actual floor object is created by writeFloorSnapshot().
+  // Its map rendering requires additional context and is tested separately.
+  const snapshot = {
+    robotId: "robot-test",
+    mapId: "ground",
+    revision: 1,
+    rooms: [],
+    robotPosition: null,
+    dockPosition: null,
+    svg: "",
+    updatedAt: new Date().toISOString(),
+    isCurrentMap: true,
+  };
+  const floors = new Map([["ground", snapshot]]);
+  internal.floorSnapshots.set("robot-test", floors);
+
+  await internal.writeFloorSnapshot("robot-test", snapshot, floors);
+
+  const selected = objects.get("devices.TestRobot.map.floors.ground.select");
+  assert.ok(selected, "floor selection must exist");
+  assert.equal(selected.common?.role, "switch");
+  assert.equal(selected.common?.read, true);
+  assert.equal(selected.common?.write, true);
+});
+
 void test("robot names become readable and valid ioBroker object IDs", () => {
   assert.equal(toDeviceObjectId("Sky"), "Sky");
   assert.equal(toDeviceObjectId("Luna"), "Luna");

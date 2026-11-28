@@ -727,7 +727,7 @@ export class StateProjector {
       common: {
         name: this.localizedName("Etage anzeigen"),
         type: "boolean",
-        role: "button",
+        role: "switch",
         read: true,
         write: true,
         def: false,
@@ -742,7 +742,7 @@ export class StateProjector {
         common: {
           name: this.localizedName("Anzuzeigende Etage"),
           type: "string",
-          role: "value",
+          role: "text",
           read: true,
           write: true,
           def: "",
@@ -1056,6 +1056,11 @@ export class StateProjector {
         );
       }
     }
+    await this.adapter.extendObjectAsync("devices", {
+      type: "channel",
+      common: { name: this.localizedName("Geräte") },
+      native: {},
+    });
     await this.adapter.extendObjectAsync(`devices.${id}`, {
       type: "device",
       common: { name: robot.name },
@@ -1149,7 +1154,7 @@ export class StateProjector {
         common: {
           name: this.localizedName("Anzuzeigende Etage"),
           type: "string",
-          role: "value",
+          role: "text",
           read: true,
           write: true,
           def: "",
@@ -4459,7 +4464,7 @@ export class StateProjector {
       "Reinigung des benutzerdefinierten Bereichs starten":
         "Start custom area cleaning",
     };
-    return english[german] ? { de: german, en: english[german] } : german;
+    return english[german] ?? german;
   }
 
   private async createButton(id: string, name: string): Promise<void> {
