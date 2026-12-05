@@ -8,7 +8,10 @@ import {
   RiskChallengeRequiredError,
   VerificationRequiredError,
 } from "../src/auth/SessionManager";
-import { EcovacsCloudSession } from "../src/ecovacs/EcovacsCloudSession";
+import {
+  EcovacsAuthApiError,
+  EcovacsCloudSession,
+} from "../src/ecovacs/EcovacsCloudSession";
 import { resetVerificationState } from "../src/auth/StoredSession";
 
 void test("cloud session starts API-v2 login and propagates HIGH_RISK", async () => {
@@ -311,6 +314,83 @@ void test("cloud session completes saved API-v2 risk challenge", async () => {
   } finally {
     await session.close();
   }
+});
+
+void test("cloud session preserves unexpected risk-verification API errors", async () => {
+  const { publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const encodedKey = publicKey
+    .export({ type: "spki", format: "der" })
+    .toString("base64");
+
+  const calls: string[] = [];
+  const fetcher: typeof fetch = (input) => {
+    const url = new URL(
+      typeof input === "string" || input instanceof URL ? input : input.url,
+    );
+    calls.push(url.pathname.split("/").pop() ?? "");
+
+    if (url.pathname.endsWith("/common/getConfig")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            code: "0000",
+            data: [
+              {
+                key: "PUBLIC.KEY.CONFIG",
+                value: JSON.stringify({ publicKey: encodedKey }),
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+
+    if (url.pathname.endsWith("/user/loginByRiskVerify")) {
+      assert.equal(url.searchParams.get("riskTicket"), "test-risk-ticket");
+      assert.equal(url.searchParams.get("verifyId"), "test-verify-id");
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            code: "1099",
+            msg: "Simulated unexpected risk verification failure",
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+
+    throw new Error("Unexpected authentication request");
+  };
+
+  const session = new EcovacsCloudSession(
+    { deviceId: "A1B2C3D4", country: "de", continent: "eu" },
+    () => {
+      throw new Error("Unexpected warning");
+    },
+    {} as ConstructorParameters<typeof EcovacsCloudSession>[2],
+    fetcher,
+  );
+
+  await assert.rejects(
+    session.login("user@example.org", "test-password", "123456", undefined, {
+      riskTicket: "test-risk-ticket",
+      verifyId: "test-verify-id",
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof EcovacsAuthApiError);
+      assert.equal(error.code, "1099");
+      assert.ok(!(error instanceof VerificationRequiredError));
+      assert.ok(!error.message.includes("test-risk-ticket"));
+      assert.ok(!error.message.includes("test-verify-id"));
+      return true;
+    },
+  );
+
+  assert.deepEqual(calls, ["getConfig", "loginByRiskVerify"]);
+  assert.equal(session.authCredentials(), null);
 });
 
 void test("cloud authentication renewal propagates API-v2 HIGH_RISK", async () => {
