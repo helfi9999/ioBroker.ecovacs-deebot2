@@ -69,7 +69,7 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 0.10.119 (2026-12-05)
 
 - Add German and English translations for ioBroker object names.
 - Add regression tests for multilingual object names.
@@ -101,13 +101,6 @@ See [publication preparation](doc/PUBLISHING.md) for the remaining release requi
 - Manage vendor timers through the ioBroker adapter for reliable cleanup.
 - Improve cloud session timer integration.
 - Update GitHub Actions concurrency and ioBroker license metadata.
-
-### 0.10.114 (2026-11-22)
-
-- Preserve the driving trail after cleaning finishes.
-- Restore saved driving trails after adapter restarts.
-- Improve trail tracking when starting custom-area cleaning.
-- Add regression tests for trail persistence and invalid saved trails.
 
 Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 

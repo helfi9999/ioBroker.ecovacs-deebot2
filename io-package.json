@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.118",
+    "version": "0.10.119",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.119": {
+        "en": "Add German and English translations for ioBroker object names.\nAdd regression tests for multilingual object names.\nReduce npm package size by excluding TypeScript sources and tsconfig.json.",
+        "de": "Fügen Sie die Objektnamen von ioBroker ins Deutsche und Englische.\nFügen Sie Regressionstests für Objektnamen hinzu.\nNPM-Paketgröße ohne TypeScript-Quellen und tsconfig.json reduzieren",
+        "ru": "Добавьте переводы на немецкий и английский языки для имен объектов IOBroker.\nДобавьте регрессионные тесты для многоязычных имен объектов.\nУменьшите размер пакета npm, исключив исходные тексты TypeScript и tsconfig.json.",
+        "pt": "Adicione nomes de objetos IOBroker em alemão e inglês.\nFaça testes de regressão para objetos multilíngues.\nReduza o pacote npm excluindo fontes TypeScript e tsconfig.json.",
+        "nl": "Voeg Duitse en Engelse vertalingen toe voor de objectnamen van ioBroker.\nVoeg regressietests toe voor meertalige objectnamen.\nVerklein de grootte van het npm-pakket door TypeScript-bronnen en tsconfig.json uit te sluiten.",
+        "fr": "Traduisez les noms des objets IObroker en allemand et en anglais.\nAjoutez des tests de régression pour les noms d'objets multilingues.\nRéduisez la taille du package npm en excluant les sources TypeScript et tsconfig.json.",
+        "it": "Aggiunga i nomi degli oggetti IOBroker in tedesco e inglese.\nAggiunga test di regressione per nomi di oggetti multilingue.\nRiduci i pacchetti npm escludendo i sorgenti TypeScript e tsconfig.json.",
+        "es": "Añada traducciones al alemán e inglés a los nombres de objetos de IOBroker.\nAñada pruebas de regresión para objetos multilingües.\nReduzca el tamaño del paquete npm excluyendo fuentes de TypeScript y tsconfig.json",
+        "pl": "Dodaj tłumaczenia niemieckie i angielskie dla nazw obiektów ioBroker.\nDodaj testy regresji dla wielojęzycznych nazw obiektów.\nZmniejsz rozmiar pakietu npm, wykluczając źródła TypeScript i tsconfig.json.",
+        "uk": "Додайте німецькі та англійські переклади для імен об'єктів IObroker.\nДодайте регресійні тести для багатомовних імен об'єктів.\nЗменшіть розмір пакета npm, виключивши джерела TypeScript та tsconfig.json.",
+        "zh-cn": "为 IOBroker 对象名称添加德语和英语翻译。\n为多语言对象名称添加回归测试。\n通过排除 TypeScript 源代码和 tsconfig.json 来减小 npm 包"
+      },
       "0.10.118": {
         "en": "Add Ecovacs API v2 authentication support.\nSupport HIGH_RISK email verification for Ecovacs accounts.\nImprove authentication error handling and regression tests.",
         "de": "Fügen Sie Ecovacs API v2 hinzu.\nUnterstützt HIGH_RISK E-Mail-Check für Ecovacs-Konten.\nVerbessern Sie Authentifizierungsfehler und Regressionstests.",
@@ -135,19 +148,6 @@
         "pl": "Popraw historię wiadomości iOBroker, aby wyświetlić tylko opublikowane wersje.\nUżywaj kompatybilnych zakresów SEMver dla 14 zależności wykonawczych.\nZaktualizuj dokumentację dotyczącą wersji i zabezpieczeń zależności.\nZweryfikuj 62 testy adaptera, 61 kontroli pakietów i czysty audyt npm.",
         "uk": "Виправте історію новин IObroker, щоб перелічити лише опубліковані версії.\nВикористовуйте сумісні діапазони SEMver для 14 залежностей під час виконання.\nОновіть випуск та документацію щодо безпеки залежності.\nПеревірте 62 тести адаптера, 61 перевірку пакетів та чистий аудит npm.",
         "zh-cn": "更正 IOBroker 新闻历史记录，仅列出已发布的版本。\n将兼容的 SemVer 范围用于 14 个运行时依赖项。\n更新版本和依赖安全文档。\n验证 62 次适配器测试、61 次包检查和一次干净的 npm 审计。"
-      },
-      "0.10.112": {
-        "en": "Improve robot connection readiness detection, session handling and connection timeout cleanup.",
-        "de": "Erkennung der Roboter-Verbindungsbereitschaft, Sitzungsverwaltung und Bereinigung bei Verbindungszeitüberschreitungen verbessert.",
-        "ru": "Улучшены определение готовности подключения роботов, управление сеансами и очистка ресурсов при тайм-аутах подключения.",
-        "pt": "Melhoradas a deteção da disponibilidade da ligação dos robôs, a gestão de sessões e a limpeza de recursos após tempos limite de ligação.",
-        "nl": "Verbeterde detectie van de verbindingsgereedheid van robots, sessiebeheer en het opruimen van resources bij verbindingstime-outs.",
-        "fr": "Amélioration de la détection de disponibilité des connexions des robots, de la gestion des sessions et du nettoyage après expiration des délais de connexion.",
-        "it": "Migliorati il rilevamento della disponibilità della connessione dei robot, la gestione delle sessioni e la pulizia delle risorse in caso di timeout della connessione.",
-        "es": "Mejoradas la detección de disponibilidad de conexión de los robots, la gestión de sesiones y la limpieza de recursos tras tiempos de espera de conexión.",
-        "pl": "Ulepszono wykrywanie gotowości połączenia robotów, zarządzanie sesjami oraz zwalnianie zasobów po przekroczeniu limitu czasu połączenia.",
-        "uk": "Покращено визначення готовності підключення роботів, керування сеансами та очищення ресурсів у разі перевищення часу очікування підключення.",
-        "zh-cn": "改进了机器人连接就绪状态检测、会话管理以及连接超时后的资源清理。"
       }
     },
     "licenseInformation": {
