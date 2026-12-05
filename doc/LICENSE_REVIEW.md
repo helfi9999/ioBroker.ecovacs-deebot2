@@ -61,3 +61,24 @@ enthält noch die Basisversionsnummer 0.10.107 und ist kein neues Testrelease.
 - https://github.com/mrbungle64/ioBroker.ecovacs-deebot
 - https://github.com/helfi9999/ioBroker.ecovacs-map
 - https://github.com/mrbungle64/ecovacs-deebot.js
+
+## Aktueller Veröffentlichungsstand (05.12.2026)
+
+Die ursprüngliche Herkunftsprüfung vom 21.10.2026 bleibt als
+historischer Prüfbericht erhalten.
+
+Der Adapter ist inzwischen als Version 0.10.117 veröffentlicht.
+Für die nächste Version wurde die npm-Paketkonfiguration überarbeitet:
+
+- TypeScript-Quellen unter `src/` bleiben enthalten.
+- Kompilierter Laufzeitcode unter `build/src/` bleibt enthalten.
+- Eingebundene Bibliotheken und ihre Lizenzhinweise bleiben enthalten.
+- Entwicklungs- und Testdateien werden nicht mitveröffentlicht.
+- Die Dokumentation befindet sich unter `doc/`.
+
+Die Projektlizenz bleibt GPL-3.0-only. Die ursprünglichen
+MIT-Lizenzhinweise eingebundener beziehungsweise übernommener
+Bestandteile bleiben erhalten.
+
+Die technische Herkunftsprüfung stellt keine verbindliche
+rechtliche Freigabe dar.

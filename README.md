@@ -23,7 +23,7 @@ Only data supplied by a model can be displayed. Station activity, cleaning phase
 
 ## Requirements and setup
 
-The current package requires Node.js 20 or later, js-controller 5.0.19 or later and Admin 6 or later. The prepared CI workflow targets Node.js 22 and 24.
+The current package requires Node.js 22 or later, js-controller 5.0.19 or later and Admin 6 or later. The prepared CI workflow targets Node.js 22 and 24.
 
 Configure the Ecovacs account, two-letter country code and continent in the instance settings. If `auth.status` reports `verificationRequired`, enter the Ecovacs e-mail code in the adapter settings and save. Keep the configured or automatically derived client ID unchanged after verification.
 
@@ -66,7 +66,7 @@ npm run pack:adapter
 
 `npm test` compiles TypeScript and runs the Node.js test suite. `npm run test:package` validates package metadata and Admin configuration against ioBroker schemas. `npm run test:integration` installs the adapter with a real js-controller and checks startup without credentials. The GitHub workflow runs these checks on Linux with Node.js 22 and 24. Hardware and model-specific behavior still require practical testing.
 
-See [publication preparation](docs/PUBLISHING.md) for the remaining release requirements.
+See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
 ### 0.10.117 (2026-11-28)
@@ -108,7 +108,7 @@ Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 
 ## Dependency security
 
-See [dependency security checks](docs/DEPENDENCY_SECURITY.md) for the tested
+See [dependency security checks](doc/DEPENDENCY_SECURITY.md) for the tested
 versions, audit results and remaining hardware/CI validation. `npm run
 test:security:all` checks the development dependency tree. This is an audit
 snapshot, not a guarantee that no vulnerabilities exist. The older protocol

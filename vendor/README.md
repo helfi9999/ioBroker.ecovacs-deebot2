@@ -31,7 +31,7 @@ information; retaining a catalogue entry is not a hardware compatibility claim.
 The adapter's root package.json declares the actual, updated dependencies.
 Runtime corrections do not depend on root-only npm overrides or edits to a
 user's node_modules. Browser bundles, examples and unused upstream logo assets
-are not included. See ../THIRD_PARTY_NOTICES.md and ../docs/DEPENDENCY_SECURITY.md.
+are not included. See ../THIRD_PARTY_NOTICES.md and ../doc/DEPENDENCY_SECURITY.md.
 
 ## Node.js built-in module imports
 

@@ -79,7 +79,7 @@ by this project, not releases endorsed by the original maintainers.
 
 ## Source availability and assets
 
-The npm package includes src, tests, vendor and tsconfig.json. The repository and
+The npm package includes the TypeScript sources under src, the compiled runtime under build/src, the vendored libraries, license notices and documentation. Development tests and compiled test files are excluded from the npm package. The repository and
 source archive also include package-lock.json; build with
 npm ci followed by npm run build from the complete repository. The prepared
 public source location is https://github.com/helfi9999/ioBroker.ecovacs-deebot2.

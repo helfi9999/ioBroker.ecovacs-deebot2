@@ -106,6 +106,66 @@ export class StateProjector {
   ) {}
 
   /**
+   * Removes an obsolete object only when no user customization would be lost.
+   * For recursive deletion, all descendants are checked first.
+   *
+   * @param id - Relative ioBroker object ID to remove.
+   * @param recursive - Whether to inspect and remove the entire object tree.
+   */
+  private async deleteObjectIfUncustomized(
+    id: string,
+    recursive = false,
+  ): Promise<boolean> {
+    try {
+      const object = await this.adapter.getObjectAsync(id);
+      if (!object) {
+        return false;
+      }
+
+      const hasCustom = (value: unknown): boolean => {
+        if (!value || typeof value !== "object") {
+          return false;
+        }
+        const common = (
+          value as {
+            common?: { custom?: unknown };
+          }
+        ).common;
+        return common?.custom !== undefined;
+      };
+
+      if (hasCustom(object)) {
+        this.adapter.log.warn(`Preserving customized object: ${id}`);
+        return false;
+      }
+
+      if (recursive) {
+        const children = await this.adapter.getForeignObjectsAsync(
+          `${this.adapter.namespace}.${id}.*`,
+        );
+
+        if (Object.values(children).some(hasCustom)) {
+          this.adapter.log.warn(
+            `Preserving object tree with custom settings: ${id}`,
+          );
+          return false;
+        }
+
+        await this.adapter.delObjectAsync(id, { recursive: true });
+      } else {
+        await this.adapter.delObjectAsync(id);
+      }
+
+      return true;
+    } catch (error) {
+      this.adapter.log.warn(
+        `Skipping object cleanup for ${id}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
+
+  /**
    * Starts subscribing to robot and map events.
    */
   start(): void {
@@ -718,9 +778,7 @@ export class StateProjector {
     // Older releases duplicated every room beneath floors. Preserve their names
     // in the floor snapshot, then remove that redundant object tree.
     if (await this.adapter.getObjectAsync(`${floorBase}.rooms`)) {
-      await this.adapter.delObjectAsync(`${floorBase}.rooms`, {
-        recursive: true,
-      });
+      await this.deleteObjectIfUncustomized(`${floorBase}.rooms`, true);
     }
     await this.adapter.extendObjectAsync(`${floorBase}.select`, {
       type: "state",
@@ -747,10 +805,10 @@ export class StateProjector {
           write: true,
           def: "",
           states: Object.fromEntries([
-            ["", "Automatisch"],
+            ["", "Automatic"],
             ...[...floors.values()].map((floor) => [
               floor.mapId,
-              `Etage ${floor.mapIndex == null ? floor.mapId : floor.mapIndex + 1}${floor.mapName && floor.mapName !== "New" ? ` – ${floor.mapName}` : ""}`,
+              `Floor ${floor.mapIndex == null ? floor.mapId : floor.mapIndex + 1}${floor.mapName && floor.mapName !== "New" ? ` – ${floor.mapName}` : ""}`,
             ]),
           ]),
         },
@@ -1051,7 +1109,7 @@ export class StateProjector {
     );
     for (const fullId of Object.keys(oldRawObjects)) {
       if (fullId.endsWith(".raw")) {
-        await this.adapter.delObjectAsync(
+        await this.deleteObjectIfUncustomized(
           fullId.slice(this.adapter.namespace.length + 1),
         );
       }
@@ -1081,7 +1139,7 @@ export class StateProjector {
       common: {
         name: this.localizedName("Verbindung"),
         type: "boolean",
-        role: "indicator.connected",
+        role: "indicator.reachable",
         read: true,
         write: false,
       },
@@ -1158,7 +1216,7 @@ export class StateProjector {
           read: true,
           write: true,
           def: "",
-          states: { "": "Automatisch" },
+          states: { "": "Automatic" },
         },
         native: {},
       },
@@ -1493,7 +1551,7 @@ export class StateProjector {
     ) {
       const hiddenId = `devices.${objectId}.info.${path}`;
       if (await this.adapter.getObjectAsync(hiddenId)) {
-        await this.adapter.delObjectAsync(hiddenId);
+        await this.deleteObjectIfUncustomized(hiddenId);
       }
       return;
     }
@@ -1555,20 +1613,20 @@ export class StateProjector {
     const id = `devices.${objectId}.info.${path}`;
     const states: Record<string, string> | undefined =
       path === "extended.cleaningStation.state"
-        ? { 0: "Inaktiv", 1: "Station arbeitet" }
+        ? { 0: "Inactive", 1: "Station operating" }
         : path === "extended.cleaningStation.type"
           ? {
-              0: "Keine Funktion",
-              1: "Modellabhängige Funktion",
-              2: "Trocknung",
-              3: "Selbstreinigung",
+              0: "No function",
+              1: "Model-dependent function",
+              2: "Drying",
+              3: "Self-cleaning",
             }
           : path === "extended.cleaningStation.operationCode"
             ? {
-                0: "Inaktiv",
-                1: "Station arbeitet",
-                2: "Trocknung",
-                3: "Selbstreinigung",
+                0: "Inactive",
+                1: "Station operating",
+                2: "Drying",
+                3: "Self-cleaning",
               }
             : undefined;
     const minutes = [
@@ -2314,29 +2372,29 @@ export class StateProjector {
         name: "Anzahl der Reinigungsdurchgänge",
         min: 1,
         max: 2,
-        states: { 1: "einmal", 2: "zweimal" },
+        states: { 1: "Once", 2: "Twice" },
       },
       cleanSpeed: {
         name: "Saugstärke",
         min: 1,
         max: 4,
-        states: { 1: "niedrig", 2: "normal", 3: "hoch", 4: "maximal" },
+        states: { 1: "Low", 2: "Normal", 3: "High", 4: "Maximum" },
       },
       moppingMode: {
         name: "Wischmodus",
         min: 0,
         max: 2,
-        states: { 0: "Standard", 1: "gründlich", 2: "intensiv" },
+        states: { 0: "Standard", 1: "Thorough", 2: "Intensive" },
       },
       waterLevel: {
         name: "Wassermenge",
         min: 1,
         max: 4,
         states: {
-          1: "niedrig",
-          2: "mittel",
-          3: "hoch",
-          4: "sehr hoch",
+          1: "Low",
+          2: "Medium",
+          3: "High",
+          4: "Very high",
         },
       },
       cleaningMode: {
@@ -2344,10 +2402,10 @@ export class StateProjector {
         min: 0,
         max: 3,
         states: {
-          0: "Saugen und Wischen",
-          1: "nur Saugen",
-          2: "nur Wischen",
-          3: "Wischen nach dem Saugen",
+          0: "Vacuum and mop",
+          1: "Vacuum only",
+          2: "Mop only",
+          3: "Mop after vacuuming",
         },
       },
     };
@@ -2534,9 +2592,7 @@ export class StateProjector {
     }
     await Promise.all(initializers);
     if (await this.adapter.getObjectAsync(`devices.${objectId}.report`)) {
-      await this.adapter.delObjectAsync(`devices.${objectId}.report`, {
-        recursive: true,
-      });
+      await this.deleteObjectIfUncustomized(`devices.${objectId}.report`, true);
     }
   }
 
@@ -2603,14 +2659,14 @@ export class StateProjector {
     ]) {
       const id = `${infoBase}.${path}`;
       if (await this.adapter.getObjectAsync(id)) {
-        await this.adapter.delObjectAsync(id);
+        await this.deleteObjectIfUncustomized(id);
       }
     }
     if (await this.adapter.getObjectAsync(`${infoBase}.deviceName`)) {
-      await this.adapter.delObjectAsync(`${infoBase}.deviceName`);
+      await this.deleteObjectIfUncustomized(`${infoBase}.deviceName`);
     }
     if (await this.adapter.getObjectAsync(`${infoBase}.deviceImageURL`)) {
-      await this.adapter.delObjectAsync(`${infoBase}.deviceImageURL`);
+      await this.deleteObjectIfUncustomized(`${infoBase}.deviceImageURL`);
     }
   }
 
@@ -2657,7 +2713,7 @@ export class StateProjector {
     await this.adapter.setStateAsync(`${base}.compatibility`, "ready", true);
     for (const legacyId of ["deviceName", "state"]) {
       if (await this.adapter.getObjectAsync(`${base}.${legacyId}`)) {
-        await this.adapter.delObjectAsync(`${base}.${legacyId}`);
+        await this.deleteObjectIfUncustomized(`${base}.${legacyId}`);
       }
     }
   }
@@ -4280,6 +4336,9 @@ export class StateProjector {
   private localizedName(german: string): ioBroker.StringOrTranslated {
     const english: Record<string, string> = {
       Informationen: "Information",
+      Geräte: "Devices",
+      "Anzuzeigende Etage": "Floor to display",
+      "Aktuell ausgewählte Raum-IDs": "Currently selected room IDs",
       Verbindung: "Connection",
       "URL zum Gerätebild": "Device image URL",
       Karte: "Map",

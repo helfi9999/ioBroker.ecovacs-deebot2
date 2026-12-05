@@ -58,15 +58,14 @@
     "typescript": "^5.9.2"
   },
   "files": [
-    "build",
+    "build/src",
     "admin",
     "io-package.json",
     "LICENSE",
     "README.md",
     "src",
-    "test",
     "tsconfig.json",
-    "docs",
+    "doc",
     "licenses",
     "THIRD_PARTY_NOTICES.md",
     "vendor"

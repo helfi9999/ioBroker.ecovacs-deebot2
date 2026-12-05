@@ -18,7 +18,16 @@ import {
 import { testTimerService } from "./TimerService";
 
 void test("robot creation creates the devices parent channel first", async () => {
-  const created: Array<{ id: string; type: string }> = [];
+  const created: Array<{
+    id: string;
+    type: string;
+    common?: {
+      type?: string;
+      role?: string;
+      read?: boolean;
+      write?: boolean;
+    };
+  }> = [];
 
   const adapter = {
     namespace: "ecovacs-deebot2.0",
@@ -27,8 +36,19 @@ void test("robot creation creates the devices parent channel first", async () =>
     getObjectAsync: () => Promise.resolve(null),
     getStateAsync: () => Promise.resolve(null),
     setStateAsync: () => Promise.resolve(),
-    extendObjectAsync: (id: string, object: { type: string }) => {
-      created.push({ id, type: object.type });
+    extendObjectAsync: (
+      id: string,
+      object: {
+        type: string;
+        common?: {
+          type?: string;
+          role?: string;
+          read?: boolean;
+          write?: boolean;
+        };
+      },
+    ) => {
+      created.push({ id, type: object.type, common: object.common });
       return Promise.resolve();
     },
   };
@@ -59,6 +79,17 @@ void test("robot creation creates the devices parent channel first", async () =>
   assert.ok(deviceIndex > parentIndex, "device must follow parent channel");
   assert.equal(created[parentIndex].type, "folder");
   assert.equal(created[deviceIndex].type, "device");
+
+  const connection = created.find(
+    (entry) => entry.id === "devices.TestRobot.info.connection",
+  );
+
+  assert.ok(connection, "robot connection state must exist");
+  assert.equal(connection.type, "state");
+  assert.equal(connection.common?.type, "boolean");
+  assert.equal(connection.common?.role, "indicator.reachable");
+  assert.equal(connection.common?.read, true);
+  assert.equal(connection.common?.write, false);
 });
 
 void test("floor selection definitions use compatible ioBroker roles", async () => {
@@ -876,4 +907,122 @@ void test("protocol disconnect preserves successful results and reports non-bool
   assert.equal(closes, 1);
   assert.match(warnings[0], /socket closed/);
   await transport.disconnect();
+});
+
+void test("safe object cleanup protects user custom settings", async () => {
+  const cases = [
+    {
+      name: "unconfigured object",
+      parentCustom: undefined,
+      childCustom: undefined,
+      recursive: false,
+      shouldDelete: true,
+    },
+    {
+      name: "customized object",
+      parentCustom: { history: { enabled: true } },
+      childCustom: undefined,
+      recursive: false,
+      shouldDelete: false,
+    },
+    {
+      name: "empty custom configuration",
+      parentCustom: {},
+      childCustom: undefined,
+      recursive: false,
+      shouldDelete: false,
+    },
+    {
+      name: "unconfigured object tree",
+      parentCustom: undefined,
+      childCustom: undefined,
+      recursive: true,
+      shouldDelete: true,
+    },
+    {
+      name: "customized child",
+      parentCustom: undefined,
+      childCustom: { sql: { enabled: true } },
+      recursive: true,
+      shouldDelete: false,
+    },
+  ];
+
+  for (const scenario of cases) {
+    const deleted: Array<{ id: string; recursive: boolean }> = [];
+    const root = "devices.TestRobot.report";
+
+    const adapter = {
+      namespace: "ecovacs-deebot2.0",
+      getObjectAsync: () =>
+        Promise.resolve({
+          common: { custom: scenario.parentCustom },
+        }),
+      getForeignObjectsAsync: () =>
+        Promise.resolve({
+          [`ecovacs-deebot2.0.${root}.entry`]: {
+            common: { custom: scenario.childCustom },
+          },
+        }),
+      delObjectAsync: (id: string, options?: { recursive?: boolean }) => {
+        deleted.push({ id, recursive: options?.recursive === true });
+        return Promise.resolve();
+      },
+      log: { warn: () => {} },
+    };
+
+    const projector = new StateProjector(adapter as never, new EventBus());
+
+    const cleanup = projector as unknown as {
+      deleteObjectIfUncustomized(
+        id: string,
+        recursive?: boolean,
+      ): Promise<boolean>;
+    };
+
+    const result = await cleanup.deleteObjectIfUncustomized(
+      root,
+      scenario.recursive,
+    );
+
+    assert.equal(result, scenario.shouldDelete, scenario.name);
+    assert.deepEqual(
+      deleted,
+      scenario.shouldDelete
+        ? [{ id: root, recursive: scenario.recursive }]
+        : [],
+      scenario.name,
+    );
+  }
+});
+
+void test("safe object cleanup does not delete when inspection fails", async () => {
+  let deleted = false;
+
+  const adapter = {
+    namespace: "ecovacs-deebot2.0",
+    getObjectAsync: () =>
+      Promise.reject(new Error("Object database unavailable")),
+    delObjectAsync: () => {
+      deleted = true;
+      return Promise.resolve();
+    },
+    log: { warn: () => {} },
+  };
+
+  const projector = new StateProjector(adapter as never, new EventBus());
+
+  const cleanup = projector as unknown as {
+    deleteObjectIfUncustomized(
+      id: string,
+      recursive?: boolean,
+    ): Promise<boolean>;
+  };
+
+  const result = await cleanup.deleteObjectIfUncustomized(
+    "devices.TestRobot.report",
+  );
+
+  assert.equal(result, false);
+  assert.equal(deleted, false);
 });
