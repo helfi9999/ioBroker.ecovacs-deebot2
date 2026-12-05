@@ -161,7 +161,10 @@
     "authUserId": "",
     "authToken": "",
     "pollIntervalSeconds": 60,
-    "roomNames": []
+    "roomNames": [],
+    "riskTicket": "",
+    "verifyId": "",
+    "restartVerification": false
   },
   "objects": [],
   "instanceObjects": [
@@ -239,11 +242,15 @@
   "encryptedNative": [
     "password",
     "verificationCode",
-    "authToken"
+    "authToken",
+    "riskTicket",
+    "verifyId"
   ],
   "protectedNative": [
     "password",
     "verificationCode",
-    "authToken"
+    "authToken",
+    "riskTicket",
+    "verifyId"
   ]
 }

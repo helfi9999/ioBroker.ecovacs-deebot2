@@ -155,6 +155,24 @@
       "lg": 6,
       "xl": 6
     },
+    "restartVerification": {
+      "type": "checkbox",
+      "label": {
+        "de": "E-Mail-Verifizierung neu starten",
+        "en": "Restart e-mail verification"
+      },
+      "help": {
+        "de": "Nur bei einer abgelaufenen Sicherheitsprüfung aktivieren. Speichern und Adapter neu starten, um einen neuen Code anzufordern.",
+        "en": "Enable only if the security verification has expired. Save and restart the adapter to request a new code."
+      },
+      "default": false,
+      "newLine": true,
+      "sm": 12,
+      "md": 6,
+      "xs": 12,
+      "lg": 6,
+      "xl": 6
+    },
     "pollIntervalSeconds": {
       "type": "number",
       "label": {

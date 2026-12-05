@@ -12,7 +12,10 @@ import {
 } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { VerificationRequiredError } from "../auth/SessionManager";
+import {
+  RiskChallengeRequiredError,
+  VerificationRequiredError,
+} from "../auth/SessionManager";
 import type { TimerService } from "./TimerService";
 import type {
   CloudCredentials,
@@ -127,7 +130,10 @@ export class ModernEcovacsAuthenticator {
     deviceType: "1",
   } as const;
 
-  private publicKey: ReturnType<typeof createPublicKey> | null = null;
+  private readonly publicKeys = new Map<
+    string,
+    ReturnType<typeof createPublicKey>
+  >();
 
   /**
    * Creates an authenticator using the supplied API configuration.
@@ -162,17 +168,134 @@ export class ModernEcovacsAuthenticator {
   }
 
   /**
+   * Starts the API-v2 login using RSA-encrypted account credentials.
+   * The returned response may contain a HIGH_RISK challenge.
+   *
+   * @param account - Ecovacs account identifier.
+   * @param password - Plaintext password to encrypt before transmission.
+   * @returns API-v2 login response for subsequent processing.
+   */
+  async loginV2(account: string, password: string): Promise<unknown> {
+    return this.callPrivate(
+      "user/login2",
+      {
+        encryptAccount: await this.encryptValue(account, "3.17.2"),
+        encryptPwd: await this.encryptValue(password, "3.17.2"),
+      },
+      "v2",
+    );
+  }
+
+  /**
+   * Handles API-v2 login success or a new email-risk challenge.
+   *
+   * @param account - Ecovacs account identifier.
+   * @param password - Plaintext password encrypted before transmission.
+   * @returns Authenticated Ecovacs portal credentials.
+   */
+  async loginV2WithRiskVerification(
+    account: string,
+    password: string,
+  ): Promise<Credentials> {
+    const response = this.expectObject(
+      await this.loginV2(account, password),
+      "Invalid Ecovacs API-v2 login response",
+    );
+
+    if (response.loginResult === "HIGH_RISK") {
+      const riskTicket = response.riskTicket;
+      if (typeof riskTicket !== "string" || !riskTicket.trim()) {
+        throw new Error("Ecovacs API-v2 risk ticket is missing");
+      }
+
+      const verifyId = await this.requestRiskVerificationCode(account);
+      throw new RiskChallengeRequiredError(riskTicket.trim(), verifyId);
+    }
+
+    if (
+      response.loginResult !== undefined &&
+      response.loginResult !== "SUCCESS"
+    ) {
+      throw new Error("Unexpected Ecovacs API-v2 login result");
+    }
+
+    return this.completeLogin(response);
+  }
+
+  /**
    * Requests an email verification code for the account.
    *
    * @param account - Ecovacs account identifier.
    */
   async requestVerificationCode(account: string): Promise<void> {
     await this.callPrivate("user/sendEmailVerifyCode", {
-      encryptEmail: await this.encryptAccount(account),
+      encryptEmail: await this.encryptValue(account),
       verifyType: "EMAIL_VERIFY_DEVICE",
       supportChar: "N",
       isForce: "N",
     });
+  }
+
+  /**
+   * Requests an email code for the API-v2 high-risk login flow.
+   *
+   * @param account - Ecovacs account identifier.
+   * @returns Verification ID required to complete the risk challenge.
+   */
+  async requestRiskVerificationCode(account: string): Promise<string> {
+    const response = await this.callPrivate(
+      "user/sendEmailVerifyCode",
+      {
+        encryptEmail: await this.encryptValue(account, "3.17.2"),
+        verifyType: "EMAIL_LOGIN_RISK_CHECK",
+        supportChar: "N",
+        isForce: "N",
+      },
+      "v1",
+      "3.17.2",
+    );
+    const data = this.expectObject(
+      response,
+      "Invalid Ecovacs risk-verification response",
+    );
+    const verifyId = data.verifyId;
+    if (typeof verifyId !== "string" || !verifyId.trim()) {
+      throw new Error("Ecovacs risk-verification response has no verifyId");
+    }
+    return verifyId;
+  }
+
+  /**
+   * Completes an API-v2 high-risk login with an email verification code.
+   *
+   * @param account - Ecovacs account identifier.
+   * @param verificationCode - Code received by email.
+   * @param riskTicket - Ticket returned by login2.
+   * @param verifyId - ID returned by the verification email request.
+   * @returns Authenticated Ecovacs portal credentials.
+   */
+  async verifyRiskLogin(
+    account: string,
+    verificationCode: string,
+    riskTicket: string,
+    verifyId: string,
+  ): Promise<Credentials> {
+    if (!verificationCode.trim() || !riskTicket.trim() || !verifyId.trim()) {
+      throw new Error("Incomplete Ecovacs risk-verification credentials");
+    }
+
+    const response = await this.callPrivate(
+      "user/loginByRiskVerify",
+      {
+        riskTicket: riskTicket.trim(),
+        encryptEmail: await this.encryptValue(account, "3.17.2"),
+        verifyId: verifyId.trim(),
+        verifyCode: verificationCode.trim(),
+      },
+      "v2",
+    );
+
+    return this.completeLogin(response);
   }
 
   /**
@@ -186,7 +309,7 @@ export class ModernEcovacsAuthenticator {
     verificationCode: string,
   ): Promise<Credentials> {
     const data = await this.callPrivate("user/verifyDevice", {
-      encryptAccount: await this.encryptAccount(account),
+      encryptAccount: await this.encryptValue(account),
       backUpEmail: "",
       verifyCode: verificationCode.trim(),
       model: "Pixel 7",
@@ -215,14 +338,21 @@ export class ModernEcovacsAuthenticator {
   private async callPrivate(
     endpoint: string,
     params: Record<string, string | number>,
+    apiVersion: "v1" | "v2" = "v1",
+    appVersion?: string,
   ): Promise<unknown> {
     const country = this.options.country.toLowerCase();
     const meta = {
       ...ModernEcovacsAuthenticator.meta,
+      appVersion:
+        appVersion ??
+        (apiVersion === "v2"
+          ? "3.17.2"
+          : ModernEcovacsAuthenticator.meta.appVersion),
       country,
       deviceId: this.options.deviceId,
     };
-    const path = `/v1/private/${country}/${meta.lang}/${meta.deviceId}/${meta.appCode}/${meta.appVersion}/${meta.channel}/${meta.deviceType}/${endpoint}`;
+    const path = `/${apiVersion}/private/${country}/${meta.lang}/${meta.deviceId}/${meta.appCode}/${meta.appVersion}/${meta.channel}/${meta.deviceType}/${endpoint}`;
     const now = Date.now();
     const query = this.sign(
       {
@@ -353,23 +483,32 @@ export class ModernEcovacsAuthenticator {
     );
   }
 
-  private async encryptAccount(account: string): Promise<string> {
+  private async encryptValue(
+    value: string,
+    appVersion: string = ModernEcovacsAuthenticator.meta.appVersion,
+  ): Promise<string> {
     return publicEncrypt(
       {
-        key: await this.getPublicKey(),
+        key: await this.getPublicKey(appVersion),
         padding: cryptoConstants.RSA_PKCS1_PADDING,
       },
-      Buffer.from(account, "utf8"),
+      Buffer.from(value, "utf8"),
     ).toString("base64");
   }
 
-  private async getPublicKey(): Promise<ReturnType<typeof createPublicKey>> {
-    if (this.publicKey) {
-      return this.publicKey;
+  private async getPublicKey(
+    appVersion: string = ModernEcovacsAuthenticator.meta.appVersion,
+  ): Promise<ReturnType<typeof createPublicKey>> {
+    const cached = this.publicKeys.get(appVersion);
+    if (cached) {
+      return cached;
     }
-    const value = await this.callPrivate("common/getConfig", {
-      keys: "PUBLIC.KEY.CONFIG",
-    });
+    const value = await this.callPrivate(
+      "common/getConfig",
+      { keys: "PUBLIC.KEY.CONFIG" },
+      "v1",
+      appVersion,
+    );
     if (!Array.isArray(value)) {
       throw new Error("Invalid Ecovacs public-key response");
     }
@@ -386,12 +525,13 @@ export class ModernEcovacsAuthenticator {
     if (typeof config.publicKey !== "string") {
       throw new Error("Invalid Ecovacs public key");
     }
-    this.publicKey = createPublicKey({
+    const key = createPublicKey({
       key: Buffer.from(config.publicKey, "base64"),
       format: "der",
       type: "spki",
     });
-    return this.publicKey;
+    this.publicKeys.set(appVersion, key);
+    return key;
   }
 
   private sign(
@@ -1665,6 +1805,7 @@ export class EcovacsCloudSession implements CloudSession {
    * @param options.continent - Ecovacs server region.
    * @param warn - Callback used to report warnings.
    * @param timers - Timer service supplied by the adapter.
+   * @param fetcher - Optional HTTP transport for authentication tests.
    */
   constructor(
     private readonly options: {
@@ -1674,6 +1815,7 @@ export class EcovacsCloudSession implements CloudSession {
     },
     private readonly warn: (message: string) => void,
     private readonly timers: TimerService,
+    private readonly fetcher: typeof fetch = fetch,
   ) {}
 
   /**
@@ -1683,46 +1825,71 @@ export class EcovacsCloudSession implements CloudSession {
    * @param password - Ecovacs account password.
    * @param verificationCode - Code received during device verification.
    * @param cachedCredentials - Previously stored session credentials.
+   * @param riskChallenge - Optional pending API-v2 security verification.
+   * @param riskChallenge.riskTicket - Ticket returned by the API-v2 login.
+   * @param riskChallenge.verifyId - Identifier returned by the email-code request.
    */
   async login(
     account: string,
     password: string,
     verificationCode?: string,
     cachedCredentials?: CloudCredentials,
+    riskChallenge?: {
+      riskTicket: string;
+      verifyId: string;
+    },
   ): Promise<void> {
-    const auth = new ModernEcovacsAuthenticator(this.options);
+    const auth = new ModernEcovacsAuthenticator(this.options, this.fetcher);
     let credentials: Credentials;
     if (cachedCredentials?.userId && cachedCredentials.token) {
       credentials = cachedCredentials;
-    } else {
+    } else if (
+      riskChallenge &&
+      (!riskChallenge.riskTicket.trim() || !riskChallenge.verifyId.trim())
+    ) {
+      throw new VerificationRequiredError(
+        "Die gespeicherte Ecovacs-Sicherheitsprüfung ist unvollständig. " +
+          "Eine neue Anmeldung muss gestartet werden.",
+      );
+    } else if (
+      riskChallenge?.riskTicket.trim() &&
+      riskChallenge.verifyId.trim() &&
+      !verificationCode?.trim()
+    ) {
+      throw new VerificationRequiredError(
+        "Ecovacs wartet auf den bereits angeforderten E-Mail-Code. " +
+          "Code in den Adaptereinstellungen eintragen, speichern und die Instanz neu starten.",
+      );
+    } else if (
+      verificationCode?.trim() &&
+      riskChallenge?.riskTicket.trim() &&
+      riskChallenge.verifyId.trim()
+    ) {
       try {
-        credentials = await auth.login(account, password);
+        credentials = await auth.verifyRiskLogin(
+          account,
+          verificationCode,
+          riskChallenge.riskTicket,
+          riskChallenge.verifyId,
+        );
       } catch (error) {
-        if (!(error instanceof EcovacsAuthApiError) || error.code !== "1013") {
-          throw error;
-        }
-        if (verificationCode) {
-          try {
-            credentials = await auth.verifyDevice(account, verificationCode);
-          } catch (verifyError) {
-            if (
-              verifyError instanceof EcovacsAuthApiError &&
-              verifyError.code === "1012"
-            ) {
-              throw new VerificationRequiredError(
-                "Der Ecovacs-Verifizierungscode ist ungültig oder abgelaufen.",
-                "1012",
-              );
-            }
-            throw verifyError;
-          }
-        } else {
-          await auth.requestVerificationCode(account);
+        if (error instanceof EcovacsAuthApiError && error.code === "1012") {
           throw new VerificationRequiredError(
-            "Ecovacs hat einen Verifizierungscode per E-Mail gesendet. Code in den Adaptereinstellungen eintragen, speichern und die Instanz neu starten.",
+            "Der Ecovacs-Verifizierungscode ist ungültig oder abgelaufen.",
+            "1012",
           );
         }
+        throw error;
       }
+    } else {
+      if (verificationCode?.trim()) {
+        throw new VerificationRequiredError(
+          "Ein alter Ecovacs-Verifizierungscode ohne gespeicherte " +
+            "Sicherheitsdaten ist vorhanden. Bitte den Code in den " +
+            "Adaptereinstellungen löschen und eine neue Anmeldung starten.",
+        );
+      }
+      credentials = await auth.loginV2WithRiskVerification(account, password);
     }
 
     this.credentials = { userId: credentials.userId, token: credentials.token };

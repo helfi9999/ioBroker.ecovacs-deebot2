@@ -83,6 +83,10 @@ export interface CloudSession {
     password: string,
     verificationCode?: string,
     cachedCredentials?: CloudCredentials,
+    riskChallenge?: {
+      riskTicket: string;
+      verifyId: string;
+    },
   ): Promise<void>;
   refreshAuthentication?(account: string, password: string): Promise<void>;
   authCredentials?(): CloudCredentials | null;

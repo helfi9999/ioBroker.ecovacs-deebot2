@@ -6,10 +6,15 @@
 
 import * as utils from "@iobroker/adapter-core";
 import {
+  RiskChallengeRequiredError,
   SessionManager,
   VerificationRequiredError,
 } from "./auth/SessionManager";
-import { storeSessionCredentials } from "./auth/StoredSession";
+import {
+  resetVerificationState,
+  storeRiskChallenge,
+  storeSessionCredentials,
+} from "./auth/StoredSession";
 import { DeviceManager } from "./core/DeviceManager";
 import {
   EcovacsCloudSessionFactory,
@@ -28,6 +33,9 @@ interface AdapterConfig {
   continent: string;
   deviceId: string;
   verificationCode: string;
+  riskTicket: string;
+  verifyId: string;
+  restartVerification: boolean;
   authUserId: string;
   authToken: string;
   pollIntervalSeconds: number;
@@ -110,6 +118,35 @@ class EcovacsDeebot2 extends utils.Adapter {
   private async onReady(): Promise<void> {
     await this.ensureBaseObjects();
     await this.setStateAsync("info.connection", false, true);
+
+    if (this.config.restartVerification === true) {
+      const id = `system.adapter.${this.namespace}`;
+      const object = await this.getForeignObjectAsync(id);
+      if (!object || object.type !== "instance") {
+        throw new Error("Cannot reset Ecovacs verification state");
+      }
+
+      object.native = resetVerificationState(object.native);
+      await this.setForeignObjectAsync(id, object);
+
+      this.config.authUserId = "";
+      this.config.authToken = "";
+      this.config.verificationCode = "";
+      this.config.riskTicket = "";
+      this.config.verifyId = "";
+      this.config.restartVerification = false;
+
+      await this.setStateAsync("auth.status", "loggedOut", true);
+      await this.setStateAsync(
+        "auth.message",
+        "Ecovacs verification reset. Restart the adapter to request a new verification code.",
+        true,
+      );
+      this.log.info(
+        "Ecovacs verification reset; authentication will resume after restart",
+      );
+      return;
+    }
     if (!this.config.username?.trim() || !this.config.password) {
       await this.setStateAsync("auth.status", "loggedOut", true);
       await this.setStateAsync(
@@ -175,7 +212,15 @@ class EcovacsDeebot2 extends utils.Adapter {
       void this.maps;
       void this.rooms;
     } catch (error) {
-      if (error instanceof VerificationRequiredError) {
+      if (error instanceof RiskChallengeRequiredError) {
+        await this.persistRiskChallenge(error);
+
+        await this.setStateAsync("auth.status", "verificationRequired", true);
+        await this.setStateAsync("auth.message", error.message, true);
+        this.log.info(
+          "Ecovacs email verification requested; challenge stored securely",
+        );
+      } else if (error instanceof VerificationRequiredError) {
         await this.setStateAsync("auth.status", "verificationRequired", true);
         await this.setStateAsync("auth.message", error.message, true);
         this.log.error(error.message);
@@ -189,6 +234,33 @@ class EcovacsDeebot2 extends utils.Adapter {
     }
   }
 
+  /**
+   * Persists an email-risk challenge without exposing sensitive values.
+   *
+   * @param challenge - Pending Ecovacs risk-verification challenge.
+   */
+  private async persistRiskChallenge(
+    challenge: RiskChallengeRequiredError,
+  ): Promise<void> {
+    const id = `system.adapter.${this.namespace}`;
+    const object = await this.getForeignObjectAsync(id);
+    if (!object || object.type !== "instance") {
+      throw new Error("Cannot store Ecovacs risk challenge");
+    }
+
+    object.native = storeRiskChallenge(
+      object.native,
+      challenge.riskTicket,
+      challenge.verifyId,
+      (value) => this.encrypt(value),
+    );
+
+    await this.setForeignObjectAsync(id, object);
+    this.config.riskTicket = challenge.riskTicket;
+    this.config.verifyId = challenge.verifyId;
+    this.config.verificationCode = "";
+  }
+
   private async persistAuthenticatedSession(): Promise<boolean> {
     const credentials = this.session.authCredentials;
     if (!credentials) {
@@ -197,7 +269,9 @@ class EcovacsDeebot2 extends utils.Adapter {
     const alreadyStored =
       this.config.authUserId?.trim() === credentials.userId &&
       this.config.authToken?.trim() === credentials.token &&
-      !this.config.verificationCode?.trim();
+      !this.config.verificationCode?.trim() &&
+      !this.config.riskTicket?.trim() &&
+      !this.config.verifyId?.trim();
     if (alreadyStored) {
       return false;
     }
@@ -215,6 +289,8 @@ class EcovacsDeebot2 extends utils.Adapter {
     this.config.authUserId = credentials.userId;
     this.config.authToken = credentials.token;
     this.config.verificationCode = "";
+    this.config.riskTicket = "";
+    this.config.verifyId = "";
     this.log.info(
       "Verified Ecovacs session stored; waiting for the configuration restart",
     );
@@ -332,7 +408,12 @@ class EcovacsDeebot2 extends utils.Adapter {
           );
         }
       } catch (refreshError) {
-        if (refreshError instanceof VerificationRequiredError) {
+        if (refreshError instanceof RiskChallengeRequiredError) {
+          await this.persistRiskChallenge(refreshError);
+          this.authRetryAfter = Number.POSITIVE_INFINITY;
+          await this.setStateAsync("auth.status", "verificationRequired", true);
+          await this.setStateAsync("auth.message", refreshError.message, true);
+        } else if (refreshError instanceof VerificationRequiredError) {
           this.authRetryAfter = Number.POSITIVE_INFINITY;
           await this.setStateAsync("auth.status", "verificationRequired", true);
           await this.setStateAsync("auth.message", refreshError.message, true);

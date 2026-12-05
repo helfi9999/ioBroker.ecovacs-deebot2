@@ -7,9 +7,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  RiskChallengeRequiredError,
   SessionManager,
   VerificationRequiredError,
 } from "../src/auth/SessionManager";
+import { storeRiskChallenge } from "../src/auth/StoredSession";
 import { DeviceManager } from "../src/core/DeviceManager";
 import type {
   CloudCredentials,
@@ -54,6 +56,10 @@ class FakeSession implements CloudSession {
     _password?: string,
     _code?: string,
     _credentials?: CloudCredentials,
+    _riskChallenge?: {
+      riskTicket: string;
+      verifyId: string;
+    },
   ): Promise<void> {}
   async refreshAuthentication(
     _account: string,
@@ -263,4 +269,221 @@ void test("SessionManager exposes Ecovacs 1013 as a verification error", async (
     }),
     VerificationRequiredError,
   );
+});
+
+void test("SessionManager forwards API-v2 risk challenge", async () => {
+  let receivedCode: string | undefined;
+  let receivedCached: unknown = "not called";
+  let receivedRisk: unknown = "not called";
+
+  const session = new FakeSession();
+
+  session.login = (
+    _account,
+    _password,
+    code,
+    cached,
+    riskChallenge,
+  ): Promise<void> => {
+    receivedCode = code;
+    receivedCached = cached;
+    receivedRisk = riskChallenge;
+    return Promise.resolve();
+  };
+
+  const manager = new SessionManager({ create: () => session }, logger);
+
+  await manager.login({
+    username: "user@example.org",
+    password: "test-password",
+    country: "de",
+    continent: "eu",
+    deviceId: "A1B2C3D4",
+    verificationCode: " 123456 ",
+    riskTicket: " test-risk-ticket ",
+    verifyId: " test-verify-id ",
+    authUserId: "expired-user",
+    authToken: "expired-token",
+  });
+
+  assert.equal(receivedCode, "123456");
+  assert.equal(receivedCached, undefined);
+  assert.deepEqual(receivedRisk, {
+    riskTicket: "test-risk-ticket",
+    verifyId: "test-verify-id",
+  });
+});
+
+void test("risk challenge does not expose sensitive data in errors", () => {
+  const riskTicket = "sensitive-risk-ticket-123";
+  const verifyId = "sensitive-verify-id-456";
+
+  const error = new RiskChallengeRequiredError(riskTicket, verifyId);
+
+  assert.equal(error.riskTicket, riskTicket);
+  assert.equal(error.verifyId, verifyId);
+  assert.ok(error instanceof VerificationRequiredError);
+
+  for (const publicText of [error.message, error.stack ?? "", String(error)]) {
+    assert.ok(!publicText.includes(riskTicket));
+    assert.ok(!publicText.includes(verifyId));
+  }
+});
+
+void test("SessionManager preserves API-v2 risk challenge errors", async () => {
+  const challenge = new RiskChallengeRequiredError(
+    "secret-risk-ticket",
+    "secret-verify-id",
+  );
+
+  const session = new FakeSession();
+  session.login = (): Promise<void> => Promise.reject(challenge);
+
+  const manager = new SessionManager({ create: () => session }, logger);
+
+  await assert.rejects(
+    manager.login({
+      username: "user@example.org",
+      password: "test-password",
+      country: "de",
+      continent: "eu",
+      deviceId: "A1B2C3D4",
+    }),
+    (error: unknown) => {
+      assert.equal(error, challenge);
+      assert.ok(error instanceof RiskChallengeRequiredError);
+      assert.equal(error.riskTicket, "secret-risk-ticket");
+      assert.equal(error.verifyId, "secret-verify-id");
+      assert.ok(!error.message.includes(error.riskTicket));
+      assert.ok(!error.message.includes(error.verifyId));
+      return true;
+    },
+  );
+});
+
+void test("SessionManager forwards incomplete risk challenges", async () => {
+  const cases = [
+    { riskTicket: "test-ticket", verifyId: "" },
+    { riskTicket: "", verifyId: "test-verify-id" },
+  ];
+
+  for (const riskChallenge of cases) {
+    let receivedRisk: unknown;
+
+    const session = new FakeSession();
+
+    session.login = (
+      _account,
+      _password,
+      _code,
+      _cached,
+      risk,
+    ): Promise<void> => {
+      receivedRisk = risk;
+      return Promise.resolve();
+    };
+
+    const manager = new SessionManager({ create: () => session }, logger);
+
+    await manager.login({
+      username: "user@example.org",
+      password: "test-password",
+      country: "de",
+      continent: "eu",
+      deviceId: "A1B2C3D4",
+      verificationCode: "123456",
+      ...riskChallenge,
+    });
+
+    assert.deepEqual(receivedRisk, riskChallenge);
+  }
+});
+
+void test("SessionManager ignores cached tokens during pending risk verification", async () => {
+  let receivedCached: unknown = "not called";
+  let receivedRisk: unknown = "not called";
+
+  const session = new FakeSession();
+
+  session.login = (_account, _password, _code, cached, risk): Promise<void> => {
+    receivedCached = cached;
+    receivedRisk = risk;
+    return Promise.resolve();
+  };
+
+  const manager = new SessionManager({ create: () => session }, logger);
+
+  await manager.login({
+    username: "user@example.org",
+    password: "test-password",
+    country: "de",
+    continent: "eu",
+    deviceId: "A1B2C3D4",
+    authUserId: "expired-user",
+    authToken: "expired-token",
+    riskTicket: "pending-risk-ticket",
+    verifyId: "pending-verify-id",
+  });
+
+  assert.equal(receivedCached, undefined);
+  assert.deepEqual(receivedRisk, {
+    riskTicket: "pending-risk-ticket",
+    verifyId: "pending-verify-id",
+  });
+});
+
+void test("stored risk challenge survives restart and bypasses expired token", async () => {
+  const encrypt = (value: string): string =>
+    Buffer.from(value, "utf8").toString("base64");
+
+  const decrypt = (value: string): string =>
+    Buffer.from(value, "base64").toString("utf8");
+
+  const stored = storeRiskChallenge(
+    {
+      authUserId: "expired-user",
+      authToken: "expired-token",
+      verificationCode: "",
+    },
+    "pending-risk-ticket",
+    "pending-verify-id",
+    encrypt,
+  );
+
+  const reloaded = JSON.parse(JSON.stringify(stored)) as Record<string, string>;
+
+  assert.notEqual(reloaded.riskTicket, "pending-risk-ticket");
+  assert.notEqual(reloaded.verifyId, "pending-verify-id");
+
+  let receivedCached: unknown = "not called";
+  let receivedRisk: unknown = "not called";
+
+  const session = new FakeSession();
+
+  session.login = (_account, _password, _code, cached, risk): Promise<void> => {
+    receivedCached = cached;
+    receivedRisk = risk;
+    return Promise.resolve();
+  };
+
+  const manager = new SessionManager({ create: () => session }, logger);
+
+  await manager.login({
+    username: "user@example.org",
+    password: "test-password",
+    country: "de",
+    continent: "eu",
+    deviceId: "A1B2C3D4",
+    authUserId: reloaded.authUserId,
+    authToken: reloaded.authToken,
+    verificationCode: "",
+    riskTicket: decrypt(reloaded.riskTicket),
+    verifyId: decrypt(reloaded.verifyId),
+  });
+
+  assert.equal(receivedCached, undefined);
+  assert.deepEqual(receivedRisk, {
+    riskTicket: "pending-risk-ticket",
+    verifyId: "pending-verify-id",
+  });
 });

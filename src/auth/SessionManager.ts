@@ -20,6 +20,8 @@ export interface SessionConfig {
   continent: string;
   deviceId: string;
   verificationCode?: string;
+  riskTicket?: string;
+  verifyId?: string;
   authUserId?: string;
   authToken?: string;
 }
@@ -38,6 +40,29 @@ export class VerificationRequiredError extends Error {
   ) {
     super(message);
     this.name = "VerificationRequiredError";
+  }
+}
+
+/**
+ * Indicates that an API-v2 login requires email risk verification.
+ * Sensitive challenge values are kept separate from the public error message.
+ */
+export class RiskChallengeRequiredError extends VerificationRequiredError {
+  /**
+   * Creates a pending login-risk challenge.
+   *
+   * @param riskTicket - Sensitive ticket returned by the login API.
+   * @param verifyId - Sensitive identifier for the email verification.
+   */
+  constructor(
+    public readonly riskTicket: string,
+    public readonly verifyId: string,
+  ) {
+    super(
+      "Ecovacs hat einen Verifizierungscode per E-Mail gesendet. " +
+        "Code in den Adaptereinstellungen eintragen, speichern und die Instanz neu starten.",
+    );
+    this.name = "RiskChallengeRequiredError";
   }
 }
 
@@ -89,6 +114,8 @@ export class SessionManager {
     try {
       const cachedCredentials =
         !config.verificationCode?.trim() &&
+        !config.riskTicket?.trim() &&
+        !config.verifyId?.trim() &&
         config.authUserId?.trim() &&
         config.authToken?.trim()
           ? { userId: config.authUserId.trim(), token: config.authToken.trim() }
@@ -98,6 +125,12 @@ export class SessionManager {
         config.password,
         config.verificationCode?.trim(),
         cachedCredentials,
+        config.riskTicket?.trim() || config.verifyId?.trim()
+          ? {
+              riskTicket: config.riskTicket?.trim() ?? "",
+              verifyId: config.verifyId?.trim() ?? "",
+            }
+          : undefined,
       );
       this.session = candidate;
       this.logger.info(
