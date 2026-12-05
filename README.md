@@ -69,7 +69,7 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 0.10.118 (2026-12-05)
 
 - Add Ecovacs API v2 authentication support.
 - Support HIGH_RISK email verification for Ecovacs accounts.
@@ -102,13 +102,6 @@ See [publication preparation](doc/PUBLISHING.md) for the remaining release requi
 - Restore saved driving trails after adapter restarts.
 - Improve trail tracking when starting custom-area cleaning.
 - Add regression tests for trail persistence and invalid saved trails.
-
-### 0.10.113 (2026-11-19)
-
-- Correct the ioBroker news history to list published versions only.
-- Use compatible SemVer ranges for 14 runtime dependencies.
-- Update release and dependency-security documentation.
-- Verify 62 adapter tests, 61 package checks and a clean npm audit.
 
 Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 

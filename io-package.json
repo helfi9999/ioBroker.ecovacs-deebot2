@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.117",
+    "version": "0.10.118",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.118": {
+        "en": "Add Ecovacs API v2 authentication support.\nSupport HIGH_RISK email verification for Ecovacs accounts.\nImprove authentication error handling and regression tests.",
+        "de": "Fügen Sie Ecovacs API v2 hinzu.\nUnterstützt HIGH_RISK E-Mail-Check für Ecovacs-Konten.\nVerbessern Sie Authentifizierungsfehler und Regressionstests.",
+        "ru": "Добавьте поддержку аутентификации Ecovacs API v2.\nПоддержка верификации электронной почты HIGH_RISK для учетных записей Ecovacs.\nУлучшите обработку ошибок аутентификации и регрессионные тесты.",
+        "pt": "Adicione o suporte à API Ecovacs v2.\nApoie a verificação de e-mail HIGH_RISK em contas Ecovacs.\nMelhore os testes de regressão e de erros de autenticação.",
+        "nl": "Voeg ondersteuning voor Ecovacs API v2-authenticatie toe.\nOndersteun HIGH_RISK e-mailverificatie voor Ecovacs-accounts.\nVerbeter de verwerking van authenticatiefouten en regressietests.",
+        "fr": "Ajouter l'authentification Ecovacs API v2.\nSupportez la vérification des e-mails HIGH_RISK pour les comptes Ecovacs.\nAméliorez la gestion des erreurs d'authentification et les tests de régression.",
+        "it": "Aggiungere l'autenticazione Ecovacs API v2.\nSupporta la verifica email HIGH_RISK per gli account Ecovacs.\nMigliora la gestione degli errori e i test di regressione.",
+        "es": "Añada soporte de autenticación Ecovacs API v2\nSoporta la verificación de correo HIGH_RISK para las cuentas Ecovacs\nMejore la gestión de errores de autenticación y las pruebas de regresión",
+        "pl": "Dodaj obsługę uwierzytelniania Ecovacs API v2.\nObsługa weryfikacji e-mail HIGH_RISK dla kont Ecovacs.\nPopraw obsługę błędów uwierzytelniania i testy regresji.",
+        "uk": "Додайте підтримку аутентифікації Ecovacs API v2.\nПідтримка перевірки електронної пошти HIGH_RISK для облікових записів Ecovacs.\nПоліпшити обробку помилок аутентифікації та регресійні тести.",
+        "zh-cn": "添加 Ecovacs API v2 身份验证支持。\n支持 Ecovacs 账户的高风险电子邮件验证。\n改进身份验证错误处理和回归测试。"
+      },
       "0.10.117": {
         "en": "Fix the ioBroker object hierarchy by creating the `devices` folder.\nCorrect map selection state roles.\nUse plain-string object names for ioBroker object structure compatibility.\nAdd regression tests for the corrected object structure.",
         "de": "Korrigieren Sie die ioBroker-Objekthierarchie im Ordner „Geräte“.\nRichtige Kartenauswahlstatusrollen.\nVerwenden Sie einfache Objektnamen, um die IOBroker-Struktur zu nutzen.\nRegressionstests für die korrigierte Objektstruktur",

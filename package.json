@@ -1,6 +1,6 @@
 {
   "name": "iobroker.ecovacs-deebot2",
-  "version": "0.10.117",
+  "version": "0.10.118",
   "description": "Multi-robot Ecovacs adapter for ioBroker",
   "main": "build/src/main.js",
   "type": "commonjs",
