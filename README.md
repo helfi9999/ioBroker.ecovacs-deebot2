@@ -69,6 +69,12 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
+### **WORK IN PROGRESS**
+
+- Add Ecovacs API v2 authentication support.
+- Support HIGH_RISK email verification for Ecovacs accounts.
+- Improve authentication error handling and regression tests.
+
 ### 0.10.117 (2026-11-28)
 
 - Fix the ioBroker object hierarchy by creating the `devices` folder.
