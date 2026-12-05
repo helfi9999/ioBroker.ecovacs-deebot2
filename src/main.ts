@@ -114,7 +114,7 @@ class EcovacsDeebot2 extends utils.Adapter {
       await this.setStateAsync("auth.status", "loggedOut", true);
       await this.setStateAsync(
         "auth.message",
-        "Bitte Ecovacs-Konto und Passwort in den Instanzeinstellungen hinterlegen.",
+        "Please configure your Ecovacs account and password in the instance settings.",
         true,
       );
       this.log.info(
@@ -168,7 +168,7 @@ class EcovacsDeebot2 extends utils.Adapter {
       await this.setStateAsync("auth.status", "authenticated", true);
       await this.setStateAsync(
         "auth.message",
-        "Ecovacs-Anmeldung erfolgreich",
+        "Ecovacs login successful",
         true,
       );
       this.log.info(`Adapter ready with ${this.devices.size} robot(s)`);
@@ -300,7 +300,7 @@ class EcovacsDeebot2 extends utils.Adapter {
       await this.setStateAsync("auth.status", "authenticationFailed", true);
       await this.setStateAsync(
         "auth.message",
-        "Ecovacs hat das gespeicherte Sitzungstoken abgelehnt. Anmeldung wird erneuert.",
+        "Ecovacs rejected the saved session token. Renewing authentication.",
         true,
       );
       if (Date.now() < this.authRetryAfter) {
@@ -323,7 +323,7 @@ class EcovacsDeebot2 extends utils.Adapter {
         await this.setStateAsync("auth.status", "authenticated", true);
         await this.setStateAsync(
           "auth.message",
-          "Ecovacs-Anmeldung erneuert",
+          "Ecovacs authentication renewed",
           true,
         );
         if (result.added.length || result.removed.length) {
@@ -339,7 +339,7 @@ class EcovacsDeebot2 extends utils.Adapter {
         } else {
           await this.setStateAsync(
             "auth.message",
-            `Ecovacs-Anmeldung konnte nicht erneuert werden: ${refreshError instanceof Error ? refreshError.message : String(refreshError)}`,
+            `Ecovacs authentication could not be renewed: ${refreshError instanceof Error ? refreshError.message : String(refreshError)}`,
             true,
           );
         }
