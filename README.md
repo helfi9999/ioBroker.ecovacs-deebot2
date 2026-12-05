@@ -69,6 +69,12 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
+### **WORK IN PROGRESS**
+
+- Add German and English translations for ioBroker object names.
+- Add regression tests for multilingual object names.
+- Reduce npm package size by excluding TypeScript sources and tsconfig.json.
+
 ### 0.10.118 (2026-12-05)
 
 - Add Ecovacs API v2 authentication support.
