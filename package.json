@@ -63,8 +63,6 @@
     "io-package.json",
     "LICENSE",
     "README.md",
-    "src",
-    "tsconfig.json",
     "doc",
     "licenses",
     "THIRD_PARTY_NOTICES.md",

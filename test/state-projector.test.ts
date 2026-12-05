@@ -1026,3 +1026,24 @@ void test("safe object cleanup does not delete when inspection fails", async () 
   assert.equal(result, false);
   assert.equal(deleted, false);
 });
+
+void test("object names provide German and English translations", () => {
+  const projector = Object.create(StateProjector.prototype) as {
+    localizedName: (german: string) => ioBroker.StringOrTranslated;
+  };
+
+  assert.deepEqual(projector.localizedName("Verbindung"), {
+    en: "Connection",
+    de: "Verbindung",
+  });
+
+  assert.deepEqual(projector.localizedName("Räume"), {
+    en: "Rooms",
+    de: "Räume",
+  });
+
+  assert.deepEqual(projector.localizedName("Unbekannte Bezeichnung"), {
+    en: "Unbekannte Bezeichnung",
+    de: "Unbekannte Bezeichnung",
+  });
+});

@@ -4523,7 +4523,10 @@ export class StateProjector {
       "Reinigung des benutzerdefinierten Bereichs starten":
         "Start custom area cleaning",
     };
-    return english[german] ?? german;
+    return {
+      en: english[german] ?? german,
+      de: german,
+    };
   }
 
   private async createButton(id: string, name: string): Promise<void> {
