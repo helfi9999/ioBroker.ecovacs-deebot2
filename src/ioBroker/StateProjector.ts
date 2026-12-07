@@ -1902,6 +1902,11 @@ export class StateProjector {
       "statistics.lastCleaning.totalTimeFormatted":
         "Formatierte Dauer der letzten Reinigung",
       "statistics.lastCleaning.imageUrl": "Kartenbild der letzten Reinigung",
+      "device.system.load": "Systemlast",
+      "device.system.signal": "Signalstärke",
+      "device.system.uptime": "Systemlaufzeit",
+      "device.system.meminfo": "Speicherinformationen",
+      "device.system.pos": "Positionsangabe (System)",
       "device.network.ip": "IP-Adresse",
       "device.network.mac": "MAC-Adresse",
       "device.network.wifiSSID": "WLAN-Name",
