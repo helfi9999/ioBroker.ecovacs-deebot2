@@ -69,6 +69,13 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
+
+### **WORK IN PROGRESS**
+
+- Add multilingual names for additional cleaning and auto-empty telemetry states.
+- Add 11-language translations for Ecovacs system telemetry.
+- Preserve individual floor names across all 11 ioBroker languages.
+
 ### 0.10.120 (2026-12-07)
 
 - Add object name translations for all 11 supported ioBroker languages.
