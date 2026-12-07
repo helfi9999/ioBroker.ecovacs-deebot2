@@ -751,7 +751,7 @@ export class StateProjector {
     await this.adapter.extendObjectAsync(floorBase, {
       type: "channel",
       common: {
-        name: this.localizedName(
+        name: this.localizedDynamicName(
           snapshot.mapName || `Etage ${snapshot.mapIndex ?? snapshot.mapId}`,
         ),
         expert: true,
@@ -4343,6 +4343,22 @@ export class StateProjector {
 
   private localizedName(german: string): ioBroker.StringOrTranslated {
     return localizedObjectName(german);
+  }
+
+  private localizedDynamicName(name: string): ioBroker.StringOrTranslated {
+    return {
+      en: name,
+      de: name,
+      ru: name,
+      pt: name,
+      nl: name,
+      fr: name,
+      it: name,
+      es: name,
+      pl: name,
+      uk: name,
+      "zh-cn": name,
+    };
   }
 
   private async createButton(id: string, name: string): Promise<void> {
