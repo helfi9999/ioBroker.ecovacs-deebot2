@@ -70,7 +70,7 @@ See [publication preparation](doc/PUBLISHING.md) for the remaining release requi
 
 ## Changelog
 
-### 0.10.120 (2026-12-07)
+### **WORK IN PROGRESS**
 
 - Add object name translations for all 11 supported ioBroker languages.
 - Translate 185 object labels, including authentication and connection states.
