@@ -22,6 +22,7 @@ import {
 } from "./ecovacs/EcovacsCloudSession";
 import type { Room } from "./domain/types";
 import { EventBus } from "./events/EventBus";
+import { localizedObjectName } from "./ioBroker/objectNameTranslations";
 import { StateProjector, toDeviceObjectId } from "./ioBroker/StateProjector";
 import { MapManager } from "./map/MapManager";
 import { RoomManager } from "./rooms/RoomManager";
@@ -301,14 +302,14 @@ class EcovacsDeebot2 extends utils.Adapter {
     await this.extendObjectAsync("info", {
       type: "channel",
       common: {
-        name: "Adapter information",
+        name: localizedObjectName("Adapterinformationen"),
       },
       native: {},
     });
     await this.extendObjectAsync("info.connection", {
       type: "state",
       common: {
-        name: "Ecovacs cloud connected",
+        name: localizedObjectName("Ecovacs-Cloud verbunden"),
         type: "boolean",
         role: "indicator.connected",
         read: true,
@@ -319,13 +320,13 @@ class EcovacsDeebot2 extends utils.Adapter {
     });
     await this.extendObjectAsync("auth", {
       type: "channel",
-      common: { name: "Authentication" },
+      common: { name: localizedObjectName("Authentifizierung") },
       native: {},
     });
     await this.extendObjectAsync("auth.status", {
       type: "state",
       common: {
-        name: "Authentication status",
+        name: localizedObjectName("Authentifizierungsstatus"),
         type: "string",
         role: "text",
         read: true,
@@ -337,7 +338,7 @@ class EcovacsDeebot2 extends utils.Adapter {
     await this.extendObjectAsync("auth.message", {
       type: "state",
       common: {
-        name: "Authentication message",
+        name: localizedObjectName("Authentifizierungsnachricht"),
         type: "string",
         role: "text",
         read: true,
