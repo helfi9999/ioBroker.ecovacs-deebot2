@@ -69,6 +69,13 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
+
+### 0.10.120 (2026-12-07)
+
+- Add object name translations for all 11 supported ioBroker languages.
+- Translate 185 object labels, including authentication and connection states.
+- Add regression tests for multilingual object names and translation completeness.
+
 ### 0.10.119 (2026-12-05)
 
 - Add German and English translations for ioBroker object names.
