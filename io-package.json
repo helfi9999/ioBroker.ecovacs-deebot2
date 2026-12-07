@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.119",
+    "version": "0.10.120",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.120": {
+        "en": "Add object name translations for all 11 supported ioBroker languages.\nTranslate 185 object labels, including authentication and connection states.\nAdd regression tests for multilingual object names and translation completeness.",
+        "de": "Fügt Objektnamen für alle 11 unterstützten ioBroker-Sprachen hinzu.\nÜbersetzen Sie 185 Objektnamen mit Authentifizierung und Verbindungsstatus.\nFügen Sie Regressionstests für Objektnamen und Vollständigkeit hinzu.",
+        "ru": "Добавьте переводы имен объектов для всех 11 поддерживаемых языков IOBroker.\nПереведите 185 меток объектов, включая состояния аутентификации и соединения.\nДобавьте регрессионные тесты на многоязычные имена объектов и полноту перевода.",
+        "pt": "Traduza nomes de objetos nos 11 idiomas suportados pelo IOBroker.\nTraduza 185 rótulos de objetos, incluindo autenticação e conexão.\nAdicione testes de regressão para nomes de objetos multilíngues e tradução.",
+        "nl": "Voeg vertalingen van objectnamen toe voor alle 11 ondersteunde IOBroker-talen.\nVertaal 185 objectlabels, inclusief authenticatie- en verbindingsstatussen.\nVoeg regressietests toe voor meertalige objectnamen en de volledigheid van de vertaling.",
+        "fr": "Traduisez les noms des objets dans les 11 langues prises en charge par IOBroker.\nTraduisez 185 étiquettes d'objets, y compris les états d'authentification et de connexion.\nAjoutez des tests de régression pour les noms d'objets multilingues et la traduction complète.",
+        "it": "Traduci i nomi degli oggetti per tutte le 11 lingue supportate da IObroker.\nTraduca 185 etichette oggetto, inclusi stati di autenticazione e connessione.\nAggiunga test di regressione per nomi di oggetti multilingue e traduzione completa.",
+        "es": "Añada traducciones de nombres de objetos a los 11 idiomas de IOBroker compatibles.\nTraduzca 185 etiquetas de objetos, incluidos los estados de autenticación y conexión.\nAñada pruebas de regresión para ver nombres de objetos multilingües e integridad de la traducción",
+        "pl": "Dodaj tłumaczenia nazw obiektów dla wszystkich 11 obsługiwanych języków ioBroker.\nPrzetłumacz 185 etykiet obiektów, w tym uwierzytelnianie i stany połączenia.\nDodaj testy regresji dla wielojęzycznych nazw obiektów i kompletności tłumaczenia.",
+        "uk": "Додайте переклади назв об'єктів для всіх 11 підтримуваних мов IObroker.\nПерекласти 185 міток об'єктів, включаючи автентифікацію та стани підключення.\nДодайте регресійні тести для багатомовних назв об'єктів та повноти перекладу.",
+        "zh-cn": "为所有 11 种支持的 IOBroker 语言添加对象名称翻译。\n翻译 185 个对象标签，包括身份验证和连接状态。\n为多语言对象名称和翻译完整性添加回归测试。"
+      },
       "0.10.119": {
         "en": "Add German and English translations for ioBroker object names.\nAdd regression tests for multilingual object names.\nReduce npm package size by excluding TypeScript sources and tsconfig.json.",
         "de": "Fügen Sie die Objektnamen von ioBroker ins Deutsche und Englische.\nFügen Sie Regressionstests für Objektnamen hinzu.\nNPM-Paketgröße ohne TypeScript-Quellen und tsconfig.json reduzieren",
@@ -135,19 +148,6 @@
         "pl": "Zachowuje trasę po zakończeniu sprzątania i przywraca ją po restarcie adaptera. Usprawnia śledzenie podczas sprzątania wybranego obszaru.",
         "uk": "Зберігає маршрут після завершення прибирання та відновлює його після перезапуску адаптера. Покращено відстеження під час прибирання вибраної ділянки.",
         "zh-cn": "清扫结束后保留行驶轨迹，并在适配器重启后恢复。改进自定义区域清扫时的轨迹记录。"
-      },
-      "0.10.113": {
-        "en": "Correct the ioBroker news history to list published versions only.\nUse compatible SemVer ranges for 14 runtime dependencies.\nUpdate release and dependency-security documentation.\nVerify 62 adapter tests, 61 package checks and a clean npm audit.",
-        "de": "Korrigieren Sie den ioBroker News History und listet nur Versionen auf.\nNutze kompatible SemVer-Ranges für 14 Laufzeitabhängigkeiten.\nUpdate und Dokumentation zur Absicherung.\nVerifiziere 62 Adaptertests, 61 Pakettests und NPM.",
-        "ru": "Исправьте историю новостей IOBroker, указав только опубликованные версии.\nИспользуйте совместимые диапазоны SemVer для 14 зависимостей времени выполнения.\nОбновить релиз и документацию по защите зависимостей.\nПроверьте 62 теста адаптеров, 61 проверку пакета и чистый аудит npm.",
-        "pt": "Corrija o histórico do IOBroker para listar apenas versões.\nUse faixas SemVer compatíveis com 14 dependências.\nVersão de atualização e documentação de segurança.\nVerifique 62 testes de adaptador, 61 pacotes e uma boa auditoria de npm.",
-        "nl": "Corrigeer de nieuwsgeschiedenis van IOBroker om alleen de gepubliceerde versies weer te geven.\nGebruik compatibele SemVer-reeksen voor 14 runtime-afhankelijkheden.\nUpdate, release en documentatie over afhankelijkheidsbeveiliging.\nControleer 62 adaptertests, 61 pakketcontroles en een schone npm-audit.",
-        "fr": "Corrigez l'historique d'IObroker pour ne répertorier que les versions publiées.\nUtilisez des plages SemVer compatibles pour 14 runtime.\nMise à jour de la documentation et de sécurité des dépendances.\nVérifiez 62 tests d'adaptateurs, 61 colis et un audit NPM propre.",
-        "it": "Corregga la cronologia di IOBroker solo per le versioni pubblicate.\nUsa range SemVer compatibili per 14 dipendenze di runtime.\nVersione di aggiornamento e sicurezza delle dipendenze.\nVerifica 62 test adattatori, 61 pacchi e un audit npm pulito.",
-        "es": "Corrija el historial de noticias de ioBroker para ver solo las publicadas.\nUse gamas de SemVer compatibles para 14 dependencias de ejecución.\nActualice la documentación de versión y seguridad de dependencias.\nVerifique 62 pruebas de adaptadores, 61 paquetes y una auditoría limpia de npm.",
-        "pl": "Popraw historię wiadomości iOBroker, aby wyświetlić tylko opublikowane wersje.\nUżywaj kompatybilnych zakresów SEMver dla 14 zależności wykonawczych.\nZaktualizuj dokumentację dotyczącą wersji i zabezpieczeń zależności.\nZweryfikuj 62 testy adaptera, 61 kontroli pakietów i czysty audyt npm.",
-        "uk": "Виправте історію новин IObroker, щоб перелічити лише опубліковані версії.\nВикористовуйте сумісні діапазони SEMver для 14 залежностей під час виконання.\nОновіть випуск та документацію щодо безпеки залежності.\nПеревірте 62 тести адаптера, 61 перевірку пакетів та чистий аудит npm.",
-        "zh-cn": "更正 IOBroker 新闻历史记录，仅列出已发布的版本。\n将兼容的 SemVer 范围用于 14 个运行时依赖项。\n更新版本和依赖安全文档。\n验证 62 次适配器测试、61 次包检查和一次干净的 npm 审计。"
       }
     },
     "licenseInformation": {

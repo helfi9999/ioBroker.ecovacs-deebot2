@@ -27,6 +27,14 @@
 - Project owner subsequently confirmed custom-area operation and history appear to work in practice.
 
 Earlier development versions introduced multi-robot control, map rendering, room and custom-area controls, multi-floor display and cloud-session recovery.
+## 0.10.115 (2026-11-27)
+
+- Fix cloud log retrieval failures when Ecovacs returns HTTP 502.
+- Limit MQTT shutdown time to prevent the adapter from hanging during shutdown.
+- Manage vendor timers through the ioBroker adapter for reliable cleanup.
+- Improve cloud session timer integration.
+- Update GitHub Actions concurrency and ioBroker license metadata.
+
 ## 0.10.114 (2026-11-22)
 
 - Preserve the driving trail after cleaning finishes.

@@ -69,8 +69,7 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
-
-### **WORK IN PROGRESS**
+### 0.10.120 (2026-12-07)
 
 - Add object name translations for all 11 supported ioBroker languages.
 - Translate 185 object labels, including authentication and connection states.
@@ -100,14 +99,6 @@ See [publication preparation](doc/PUBLISHING.md) for the remaining release requi
 - Use official ioBroker GitHub Actions for adapter checks and tests.
 - Add the standard test:unit command while preserving existing unit tests.
 - Improve compatibility with the ioBroker repository checker.
-
-### 0.10.115 (2026-11-27)
-
-- Fix cloud log retrieval failures when Ecovacs returns HTTP 502.
-- Limit MQTT shutdown time to prevent the adapter from hanging during shutdown.
-- Manage vendor timers through the ioBroker adapter for reliable cleanup.
-- Improve cloud session timer integration.
-- Update GitHub Actions concurrency and ioBroker license metadata.
 
 Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 
