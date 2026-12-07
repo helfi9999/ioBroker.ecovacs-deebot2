@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.120",
+    "version": "0.10.121",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.121": {
+        "en": "Add multilingual names for additional cleaning and auto-empty telemetry states.\nAdd 11-language translations for Ecovacs system telemetry.\nPreserve individual floor names across all 11 ioBroker languages.",
+        "de": "Mehrsprachige Namen für mehr Reinigung und automatische Leerung der Telemetriestatus\n11 Übersetzungen für Ecovacs Telemetrie hinzufügen.\nBewahren Sie einzelne Floornamen in allen 11 ioBroker-Sprachen bei.",
+        "ru": "Добавьте многоязычные названия для дополнительной очистки и автоматического удаления состояний телеметрии.\nДобавьте переводы на 11 языков для системной телеметрии Ecovacs.\nСохраняйте отдельные названия этажей на всех 11 языках IOBroker.",
+        "pt": "Adicione nomes em vários idiomas para limpar e esvaziar automaticamente.\nAdicione traduções em 11 idiomas à telemetria Ecovacs.\nPreserve nomes individuais em todos os 11 idiomas do IOBroker.",
+        "nl": "Voeg meertalige namen toe voor extra opschoning en automatisch lege telemetriestatus.\nVoeg 11-talige vertalingen toe voor Ecovacs-systeemtelemetrie.\nBehoud individuele vloernamen in alle 11 talen van ioBroker.",
+        "fr": "Ajoutez des noms multilingues pour un nettoyage et un vidage automatique des états de télémétrie.\nAjoutez la télémétrie du système Ecovacs traduite en 11 langues.\nConservez les noms d'étage individuels dans les 11 langues d'IOBroker.",
+        "it": "Aggiunga nomi multilingue per la pulizia e lo svuotamento automatico.\nAggiunga traduzioni in 11 lingue per la telemetria Ecovacs.\nConservi i nomi dei singoli piani in tutte le 11 lingue di IOBroker.",
+        "es": "Añada nombres multilingües para más estados de limpieza y telemetría de vacío automático.\nAñada 11 traducciones a los sistemas de telemetría Ecovacs.\nConserve los nombres de cada planta en los 11 idiomas de ioBroker.",
+        "pl": "Dodaj wielojęzyczne nazwy, aby uzyskać dodatkowe czyszczenie i automatyczne opróżnianie stanów telemetrii.\nDodaj 11-językowe tłumaczenia dla telemetrii systemu Ecovacs.\nZachowaj nazwy poszczególnych pięter we wszystkich 11 językach ioBroker.",
+        "uk": "Додайте багатомовні імена для додаткового очищення та автоматичного спорожнення станів телеметрії.\nДодайте 11-мовні переклади для телеметрії системи Ecovacs.\nЗберігайте окремі назви поверхів у всіх 11 мовах IObroker.",
+        "zh-cn": "为额外的清理和自动清空遥测状态添加多语言名称。\n为 Ecovacs 系统遥测添加了 11 种语言的翻译。\n保留所有 11 种 IOBroker 语言的各个楼层名称。"
+      },
       "0.10.120": {
         "en": "Add object name translations for all 11 supported ioBroker languages.\nTranslate 185 object labels, including authentication and connection states.\nAdd regression tests for multilingual object names and translation completeness.",
         "de": "Fügt Objektnamen für alle 11 unterstützten ioBroker-Sprachen hinzu.\nÜbersetzen Sie 185 Objektnamen mit Authentifizierung und Verbindungsstatus.\nFügen Sie Regressionstests für Objektnamen und Vollständigkeit hinzu.",
@@ -135,19 +148,6 @@
         "pl": "Napraw błędy pobierania dziennika w chmurze, gdy Ecovacs zwraca HTTP 502.\nOgranicz czas wyłączania MQTT, aby zapobiec zawieszeniu się adaptera podczas wyłączania.\nZarządzaj timerami dostawców za pomocą adaptera ioBroker, aby zapewnić niezawodne czyszczenie.\nPopraw integrację timera sesji w chmurze.\nZaktualizuj współbieżność operacji GitHub i metadane licencji ioBroker.",
         "uk": "Виправлено помилки пошуку хмарних журналів, коли Ecovacs повертає HTTP 502.\nОбмежте час відключення MQTT, щоб запобігти зависання адаптера під час відключення.\nКеруйте таймерами постачальників за допомогою адаптера IObroker для надійного очищення.\nПокращення інтеграції таймера сеансу в хмарі.\nОновіть паралельність дій GitHub та метадані ліцензії IObroker.",
         "zh-cn": "修复 Ecovacs 返回 HTTP 502 时云日志检索失败的问题。\n限制 MQTT 关闭时间，以防止适配器在关机期间挂起。\n通过 IOBroker 适配器管理供应商计时器，实现可靠的清理。\n改进云会话计时器集成。\n更新 GitHub Actions 并发和 IOBroker 许可证元数据。"
-      },
-      "0.10.114": {
-        "en": "Preserve the driving trail after cleaning finishes. Restore saved trails after adapter restarts. Improve trail tracking when starting custom-area cleaning.",
-        "de": "Die Fahrspur bleibt nach Reinigungsende erhalten. Gespeicherte Fahrspuren werden nach Adapter-Neustarts wiederhergestellt. Die Aufzeichnung beim Start einer Bereichsreinigung wurde verbessert.",
-        "ru": "Сохраняется маршрут после завершения уборки и восстанавливается после перезапуска адаптера. Улучшено отслеживание маршрута при уборке выбранной области.",
-        "pt": "Preserva o percurso após a limpeza e restaura-o após reiniciar o adaptador. Melhora o registo do percurso na limpeza de áreas personalizadas.",
-        "nl": "Behoudt het rijspoor na het reinigen en herstelt het na een adapterherstart. Verbetert de registratie bij aangepaste gebiedsreiniging.",
-        "fr": "Conserve le trajet après le nettoyage et le restaure après un redémarrage de l'adaptateur. Améliore le suivi lors du nettoyage d'une zone personnalisée.",
-        "it": "Conserva il percorso dopo la pulizia e lo ripristina dopo il riavvio dell'adattatore. Migliora il tracciamento durante la pulizia di aree personalizzate.",
-        "es": "Conserva el recorrido al finalizar la limpieza y lo restaura tras reiniciar el adaptador. Mejora el seguimiento al limpiar áreas personalizadas.",
-        "pl": "Zachowuje trasę po zakończeniu sprzątania i przywraca ją po restarcie adaptera. Usprawnia śledzenie podczas sprzątania wybranego obszaru.",
-        "uk": "Зберігає маршрут після завершення прибирання та відновлює його після перезапуску адаптера. Покращено відстеження під час прибирання вибраної ділянки.",
-        "zh-cn": "清扫结束后保留行驶轨迹，并在适配器重启后恢复。改进自定义区域清扫时的轨迹记录。"
       }
     },
     "licenseInformation": {

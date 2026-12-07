@@ -27,6 +27,12 @@
 - Project owner subsequently confirmed custom-area operation and history appear to work in practice.
 
 Earlier development versions introduced multi-robot control, map rendering, room and custom-area controls, multi-floor display and cloud-session recovery.
+## 0.10.116 (2026-11-28)
+
+- Use official ioBroker GitHub Actions for adapter checks and tests.
+- Add the standard test:unit command while preserving existing unit tests.
+- Improve compatibility with the ioBroker repository checker.
+
 ## 0.10.115 (2026-11-27)
 
 - Fix cloud log retrieval failures when Ecovacs returns HTTP 502.

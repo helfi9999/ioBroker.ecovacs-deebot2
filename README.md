@@ -69,8 +69,7 @@ npm run pack:adapter
 See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
 
 ## Changelog
-
-### **WORK IN PROGRESS**
+### 0.10.121 (2026-12-07)
 
 - Add multilingual names for additional cleaning and auto-empty telemetry states.
 - Add 11-language translations for Ecovacs system telemetry.
@@ -100,12 +99,6 @@ See [publication preparation](doc/PUBLISHING.md) for the remaining release requi
 - Correct map selection state roles.
 - Use plain-string object names for ioBroker object structure compatibility.
 - Add regression tests for the corrected object structure.
-
-### 0.10.116 (2026-11-28)
-
-- Use official ioBroker GitHub Actions for adapter checks and tests.
-- Add the standard test:unit command while preserving existing unit tests.
-- Improve compatibility with the ioBroker repository checker.
 
 Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 
