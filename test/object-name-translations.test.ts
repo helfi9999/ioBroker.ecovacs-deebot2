@@ -24,7 +24,7 @@ const languages = [
 void test("all object names provide eleven translations", () => {
   const entries = Object.entries(translatedObjectNames);
 
-  assert.equal(entries.length, 190);
+  assert.equal(entries.length, 191);
 
   for (const [german] of entries) {
     const name = localizedObjectName(german) as Record<string, string>;

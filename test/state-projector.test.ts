@@ -90,6 +90,17 @@ void test("robot creation creates the devices parent channel first", async () =>
   assert.equal(connection.common?.role, "indicator.reachable");
   assert.equal(connection.common?.read, true);
   assert.equal(connection.common?.write, false);
+
+  const unreachable = created.find(
+    (entry) => entry.id === "devices.TestRobot.info.unreachable",
+  );
+
+  assert.ok(unreachable, "unreachable state must exist");
+  assert.equal(unreachable.type, "state");
+  assert.equal(unreachable.common?.type, "boolean");
+  assert.equal(unreachable.common?.role, "indicator.maintenance.unreach");
+  assert.equal(unreachable.common?.read, true);
+  assert.equal(unreachable.common?.write, false);
 });
 
 void test("floor selection definitions use compatible ioBroker roles", async () => {
@@ -1066,4 +1077,60 @@ void test("object names provide all eleven translations", () => {
     en: "Unbekannte Bezeichnung",
     de: "Unbekannte Bezeichnung",
   });
+});
+
+void test("connection changes update reachable and unreachable states", async () => {
+  const written: Array<{
+    id: string;
+    value: boolean;
+    ack: boolean;
+  }> = [];
+
+  const adapter = {
+    setStateAsync: (id: string, value: boolean, ack: boolean) => {
+      written.push({ id, value, ack });
+      return Promise.resolve();
+    },
+  };
+
+  const projector = new StateProjector(adapter as never, new EventBus());
+
+  const internal = projector as unknown as {
+    robotObjectIds: Map<string, string>;
+    robotReady: Map<string, Promise<void>>;
+    setConnection(robotId: string, connected: boolean): Promise<void>;
+  };
+
+  internal.robotObjectIds.set("robot-test", "TestRobot");
+  internal.robotReady.set("robot-test", Promise.resolve());
+
+  await internal.setConnection("robot-test", true);
+
+  assert.deepEqual(written.splice(0), [
+    {
+      id: "devices.TestRobot.info.connection",
+      value: true,
+      ack: true,
+    },
+    {
+      id: "devices.TestRobot.info.unreachable",
+      value: false,
+      ack: true,
+    },
+  ]);
+
+  await internal.setConnection("robot-test", false);
+
+  assert.deepEqual(written.splice(0), [
+    {
+      id: "devices.TestRobot.info.connection",
+      value: false,
+      ack: true,
+    },
+    {
+      id: "devices.TestRobot.info.unreachable",
+      value: true,
+      ack: true,
+    },
+  ]);
 });

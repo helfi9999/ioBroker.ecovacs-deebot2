@@ -661,11 +661,9 @@ export class StateProjector {
     if (!this.robotObjectIds.has(robotId)) {
       return;
     }
-    await this.adapter.setStateAsync(
-      `devices.${this.requireObjectId(robotId)}.info.connection`,
-      connected,
-      true,
-    );
+    const base = `devices.${this.requireObjectId(robotId)}.info`;
+    await this.adapter.setStateAsync(`${base}.connection`, connected, true);
+    await this.adapter.setStateAsync(`${base}.unreachable`, !connected, true);
   }
 
   private async setMapSnapshot(
@@ -1141,6 +1139,17 @@ export class StateProjector {
         name: this.localizedName("Verbindung"),
         type: "boolean",
         role: "indicator.reachable",
+        read: true,
+        write: false,
+      },
+      native: {},
+    });
+    await this.adapter.extendObjectAsync(`devices.${id}.info.unreachable`, {
+      type: "state",
+      common: {
+        name: this.localizedName("Nicht erreichbar"),
+        type: "boolean",
+        role: "indicator.maintenance.unreach",
         read: true,
         write: false,
       },
