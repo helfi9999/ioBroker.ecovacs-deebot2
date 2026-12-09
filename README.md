@@ -35,16 +35,16 @@ The release package contains compiled JavaScript. Direct GitHub installation is 
 
 Each robot has its own tree under `devices.<robot-name>`:
 
-| Channel | Purpose |
-| --- | --- |
-| `info` | Device details and model-dependent telemetry |
-| `status` | Detection and compatibility information |
-| `control` | Cleaning commands and settings |
-| `rooms` | Rooms of the displayed map, names, groups and selection |
-| `customArea` | Custom-area coordinates, display and start command |
-| `map` | SVG/HTML map and floor selection |
-| `history` | Current report and stored events |
-| `appearance` | Map appearance settings |
+| Channel      | Purpose                                                 |
+| ------------ | ------------------------------------------------------- |
+| `info`       | Device details and model-dependent telemetry            |
+| `status`     | Detection and compatibility information                 |
+| `control`    | Cleaning commands and settings                          |
+| `rooms`      | Rooms of the displayed map, names, groups and selection |
+| `customArea` | Custom-area coordinates, display and start command      |
+| `map`        | SVG/HTML map and floor selection                        |
+| `history`    | Current report and stored events                        |
+| `appearance` | Map appearance settings                                 |
 
 Use `devices.<robot>.map.html` for the interactive HTML map in a compatible VIS HTML widget. Select rooms on the map or through their `selected` states, then use the appropriate cleaning control. Custom-area editing uses `customArea.active` and `customArea.values`.
 
@@ -58,17 +58,10 @@ For reports, include the adapter version, robot model, cleaning mode, whether th
 
 ## Development
 
-```bash
-npm ci
-npm test
-npm run pack:adapter
-```
-
-`npm test` compiles TypeScript and runs the Node.js test suite. `npm run test:package` validates package metadata and Admin configuration against ioBroker schemas. `npm run test:integration` installs the adapter with a real js-controller and checks startup without credentials. The GitHub workflow runs these checks on Linux with Node.js 22 and 24. Hardware and model-specific behavior still require practical testing.
-
-See [publication preparation](doc/PUBLISHING.md) for the remaining release requirements.
+Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Changelog
+
 ### 0.10.121 (2026-12-07)
 
 - Add multilingual names for additional cleaning and auto-empty telemetry states.
