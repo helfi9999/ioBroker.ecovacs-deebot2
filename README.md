@@ -62,6 +62,12 @@ Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVEL
 
 ## Changelog
 
+### **WORK IN PROGRESS**
+
+- Add a multilingual `info.unreachable` maintenance indicator for each robot, reflecting the inverse of its connection state.
+- Move developer setup and testing instructions to `DEVELOPMENT.md`.
+- Update ioBroker testing tools and pin `cross-spawn` to a patched version.
+
 ### 0.10.121 (2026-12-07)
 
 - Add multilingual names for additional cleaning and auto-empty telemetry states.
