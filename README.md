@@ -61,8 +61,7 @@ For reports, include the adapter version, robot model, cleaning mode, whether th
 Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Changelog
-
-### **WORK IN PROGRESS**
+### 0.10.122 (2026-12-10)
 
 - Add a multilingual `info.unreachable` maintenance indicator for each robot, reflecting the inverse of its connection state.
 - Move developer setup and testing instructions to `DEVELOPMENT.md`.
@@ -91,13 +90,6 @@ Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVEL
 - Add Ecovacs API v2 authentication support.
 - Support HIGH_RISK email verification for Ecovacs accounts.
 - Improve authentication error handling and regression tests.
-
-### 0.10.117 (2026-11-28)
-
-- Fix the ioBroker object hierarchy by creating the `devices` folder.
-- Correct map selection state roles.
-- Use plain-string object names for ioBroker object structure compatibility.
-- Add regression tests for the corrected object structure.
 
 Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 

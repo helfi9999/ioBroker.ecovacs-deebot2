@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.121",
+    "version": "0.10.122",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.122": {
+        "en": "Add a multilingual `info.unreachable` maintenance indicator for each robot, reflecting the inverse of its connection state.\nMove developer setup and testing instructions to `DEVELOPMENT.md`.\nUpdate ioBroker testing tools and pin `cross-spawn` to a patched version.",
+        "de": "Fügen Sie für jeden Roboter eine mehrsprachige Wartungsanzeige „info.unreachable“ hinzu.\nEntwickler-Setup und Testanleitungen nach `Development.md` verschieben.\nAktualisiere die ioBroker-Testtools und pinge „Cross-Spawn“ an.",
+        "ru": "Добавьте многоязычный индикатор обслуживания «info.unreachable» для каждого робота, отражающий обратное состояние соединения.\nПереместите инструкции по настройке и тестированию для разработчиков в `Development.md`.\nОбновите инструменты тестирования IOBroker и прикрепите `cross-spawn` к исправленной версии.",
+        "pt": "Adicione um indicador de manutenção multilíngue `info.unreachable` para cada robô, refletindo o inverso da conexão.\nMova as instruções de teste e configuração para `Development.md`.\nAtualize os testes do IOBroker e fixe `cross-spawn` em um patch.",
+        "nl": "Voeg voor elke robot een meertalige `info.unreachable` onderhoudsindicator toe, die het omgekeerde van de verbindingsstatus weergeeft.\nVerplaats de installatie- en testinstructies voor ontwikkelaars naar `Development.md`.\nUpdate de testtools van IOBroker en zet `cross-spawn` vast op een gepatchte versie.",
+        "fr": "Ajoutez un indicateur de maintenance multilingue « info.unreachable » pour chaque robot, indiquant l'inverse de sa connexion.\nDéplacez les instructions de configuration et de test pour développeurs vers « Development.md ».\nMettez à jour les outils de test d'IOBroker et corrigez « cross-spawn ».",
+        "it": "Aggiunga un indicatore di manutenzione «info.unreachable» multilingue per ogni robot, inverso.\nSposta le istruzioni di setup e test per sviluppatori in `Development.md`.\nAggiorna i test di IObroker e aggiungi `cross-spawn` a una patch.",
+        "es": "Añada un indicador de mantenimiento multilingüe «info.unreachable» para cada robot que refleje la inversa de su estado de conexión.\nMueva las instrucciones de configuración y prueba a `Development.md`.\nActualice las herramientas de prueba de IOBroker y fije «cross-spawn» a una versión parcheada.",
+        "pl": "Dodaj wielojęzyczny wskaźnik konserwacji „info.unreachable” dla każdego robota, odzwierciedlający odwrotność stanu jego połączenia.\nPrzenieś instrukcje konfiguracji i testowania programisty do „Development.md”.\nZaktualizuj narzędzia testowe ioBroker i przypnij „cross-spawn” do wersji poprawionej.",
+        "uk": "Додайте багатомовний індикатор обслуговування `info.unreachable` для кожного робота, що відображає зворотний стан його підключення.\nПеремістіть інструкції з налаштування та тестування розробника до `Development.md`.\nОновіть інструменти тестування IObroker та закріпіть `cross-spawn` до виправленої версії.",
+        "zh-cn": "为每个机器人添加一个多语言 “info.unreachable” 维护指示器，以反映其连接状态的相反情况。\n将开发人员设置和测试说明移至 `development.md`。\n更新 ioBroker 测试工具，将 “crossspawn” 固定到补丁版本。"
+      },
       "0.10.121": {
         "en": "Add multilingual names for additional cleaning and auto-empty telemetry states.\nAdd 11-language translations for Ecovacs system telemetry.\nPreserve individual floor names across all 11 ioBroker languages.",
         "de": "Mehrsprachige Namen für mehr Reinigung und automatische Leerung der Telemetriestatus\n11 Übersetzungen für Ecovacs Telemetrie hinzufügen.\nBewahren Sie einzelne Floornamen in allen 11 ioBroker-Sprachen bei.",
@@ -135,19 +148,6 @@
         "pl": "Skorzystaj z oficjalnych operacji ioBroker GitHub do sprawdzania i testów adaptera.\nDodaj standardowe polecenie test:unit zachowując istniejące testy jednostkowe.\nPopraw kompatybilność z modułem sprawdzającym repozytorium ioBroker.",
         "uk": "Використовуйте офіційні дії ioBroker GitHub для перевірки та тестування адаптера.\nДодайте стандартну команду test:unit, зберігаючи існуючі одиничні тести.\nПокращення сумісності з перевіркою сховища IObroker.",
         "zh-cn": "使用官方 IOBroker GitHub 操作进行适配器检查和测试。\n添加标准 test: unit 命令，同时保留现有的单元测试。\n提高与 IOBroker 存储库检查器的兼容性。"
-      },
-      "0.10.115": {
-        "en": "Fix cloud log retrieval failures when Ecovacs returns HTTP 502.\nLimit MQTT shutdown time to prevent the adapter from hanging during shutdown.\nManage vendor timers through the ioBroker adapter for reliable cleanup.\nImprove cloud session timer integration.\nUpdate GitHub Actions concurrency and ioBroker license metadata.",
-        "de": "Behebung von Cloud-Logs, wenn Ecovacs HTTP 502 zurückgibt.\nBegrenzen Sie die MQTT-Zeit, damit der Adapter nicht hängen bleibt.\nZuverlässige Verwaltung von Lieferantentimern über den ioBroker-Adapter.\nVerbessern Sie den Cloud-Sitzungstimer.\nAktualisiere GitHub Actions und ioBroker-Lizenzmetadaten.",
-        "ru": "Исправьте ошибки при извлечении журналов в облаке, когда Ecovacs возвращает HTTP 502.\nОграничьте время выключения MQTT, чтобы адаптер не зависал во время выключения.\nУправляйте таймерами поставщиков с помощью адаптера IOBroker для надежной очистки.\nУлучшите интеграцию таймера облачных сеансов.\nОбновите параллелизм действий GitHub и метаданные лицензии IOBroker.",
-        "pt": "Corrija falhas de log na nuvem quando o Ecovacs retorna HTTP 502.\nLimite o tempo de desligamento do MQTT para evitar que o adaptador pare.\nGerencie os temporizadores com o adaptador IOBroker para uma limpeza confiável.\nMelhore a integração do timer na nuvem.\nAtualize os metadados simultâneos e da licença IOBroker do GitHub Actions.",
-        "nl": "Fouten bij het ophalen van logboeken in de cloud herstellen wanneer Ecovacs HTTP 502 retourneert.\nBeperk de uitschakeltijd van de MQTT om te voorkomen dat de adapter blijft hangen tijdens de uitschakeling.\nBeheer de timers van leveranciers via de ioBroker-adapter voor betrouwbare opruiming.\nVerbeter de integratie van sessietimer in de cloud.\nDe gelijktijdigheid van GitHub Actions en de metagegevens van de IOBroker-licentie bijwerken.",
-        "fr": "Corrigez les erreurs de récupération du journal sur le cloud par Ecovacs en HTTP 502.\nLimitez le temps d'arrêt du MQTT pour éviter que l'adaptateur ne se bloque.\nGérez les délais des fournisseurs grâce à l'adaptateur ioBroker pour un nettoyage fiable.\nAméliorez l'intégration du Cloud Session Timer.\nMettez à jour la simultanéité de GitHub Actions et la licence IObroker.",
-        "it": "Risolve gli errori di recupero dei log su Ecovacs HTTP 502.\nLimita il tempo di spegnimento MQTT per evitare che l'adattatore si blocchi.\nGestisca i timer con l'adattatore IOBroker per una pulizia sicura.\nMigliora l'integrazione del timer nel cloud.\nAggiorna i metadati di concorrenza e licenza IOBroker di GitHub Actions.",
-        "es": "Corregir errores en la nube cuando Ecovacs devuelve HTTP 502.\nLimite el tiempo de apagado de MQTT para evitar que el adaptador se cuelgue.\nGestione los temporizadores con el adaptador ioBroker para una limpieza fiable.\nMejore la integración del temporizador de sesión en la nube\nActualice los metadatos de licencia de GitHub Actions e IOBroker.",
-        "pl": "Napraw błędy pobierania dziennika w chmurze, gdy Ecovacs zwraca HTTP 502.\nOgranicz czas wyłączania MQTT, aby zapobiec zawieszeniu się adaptera podczas wyłączania.\nZarządzaj timerami dostawców za pomocą adaptera ioBroker, aby zapewnić niezawodne czyszczenie.\nPopraw integrację timera sesji w chmurze.\nZaktualizuj współbieżność operacji GitHub i metadane licencji ioBroker.",
-        "uk": "Виправлено помилки пошуку хмарних журналів, коли Ecovacs повертає HTTP 502.\nОбмежте час відключення MQTT, щоб запобігти зависання адаптера під час відключення.\nКеруйте таймерами постачальників за допомогою адаптера IObroker для надійного очищення.\nПокращення інтеграції таймера сеансу в хмарі.\nОновіть паралельність дій GitHub та метадані ліцензії IObroker.",
-        "zh-cn": "修复 Ecovacs 返回 HTTP 502 时云日志检索失败的问题。\n限制 MQTT 关闭时间，以防止适配器在关机期间挂起。\n通过 IOBroker 适配器管理供应商计时器，实现可靠的清理。\n改进云会话计时器集成。\n更新 GitHub Actions 并发和 IOBroker 许可证元数据。"
       }
     },
     "licenseInformation": {
