@@ -393,7 +393,14 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
                     if ((this.vacBot.deebotPosition["isInvalid"] === true) && ((this.vacBot.relocationState === 'ok') || (this.vacBot.relocationState === null))) {
                         this.vacBot.relocationState = 'required';
                         this.emitMessage("RelocationState", this.vacBot.relocationState);
-                    } else if (this.vacBot.deebotPosition["x"] && this.vacBot.deebotPosition["y"]) {
+                    } else if (
+                        this.vacBot.deebotPosition["x"] != null &&
+                        this.vacBot.deebotPosition["y"] != null &&
+                        String(this.vacBot.deebotPosition["x"]).trim() !== "" &&
+                        String(this.vacBot.deebotPosition["y"]).trim() !== "" &&
+                        Number.isFinite(Number(this.vacBot.deebotPosition["x"])) &&
+                        Number.isFinite(Number(this.vacBot.deebotPosition["y"]))
+                    ) {
                         this.emitMessage("DeebotPositionCurrentSpotAreaID", this.vacBot.deebotPosition["currentSpotAreaID"]);
                         this.emitMessage("DeebotPositionCurrentSpotAreaName", this.vacBot.deebotPosition["currentSpotAreaName"]);
                         this.emitMessage('Position', {

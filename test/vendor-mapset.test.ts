@@ -50,3 +50,61 @@ void test("MQTT MapSet forwards only valid map events", async () => {
     }
   }
 });
+
+void test("MQTT Pos accepts valid zero coordinates and rejects invalid values", () => {
+  const Protocol = ecovacsRequire("./library/950type/ecovacsMQTT_JSON");
+
+  const cases = [
+    { x: 120, y: 240, expected: true },
+    { x: 0, y: 120, expected: true },
+    { x: 120, y: 0, expected: true },
+    { x: "0", y: "120", expected: true },
+    { x: null, y: 120, expected: false },
+    { x: 120, y: undefined, expected: false },
+    { x: "invalid", y: 120, expected: false },
+  ];
+
+  for (const { x, y, expected } of cases) {
+    const emitted: Array<{ event: string; value: unknown }> = [];
+    const protocol = Object.create(Protocol.prototype);
+
+    protocol.vacBot = {
+      relocationState: null,
+      deebotPosition: {
+        x,
+        y,
+        a: 0,
+        isInvalid: false,
+        currentSpotAreaID: "unknown",
+        currentSpotAreaName: "unknown",
+        changeFlag: true,
+      },
+      chargePosition: { changeFlag: false },
+      handlePos: () => {},
+    };
+
+    protocol.emitMessage = (event: string, value: unknown) => {
+      emitted.push({ event, value });
+    };
+
+    protocol.handleMessage(
+      "Pos",
+      {
+        body: {
+          code: 0,
+          msg: "ok",
+          data: {},
+        },
+      },
+      "response",
+    );
+
+    const position = emitted.find((entry) => entry.event === "Position");
+
+    assert.equal(
+      position !== undefined,
+      expected,
+      `Unexpected Position event for x=${String(x)}, y=${String(y)}`,
+    );
+  }
+});
