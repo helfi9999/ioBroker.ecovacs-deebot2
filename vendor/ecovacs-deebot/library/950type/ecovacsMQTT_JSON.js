@@ -595,7 +595,7 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
             case "MapSet": {
                 // Handle spotAreas, virtualWalls, noMopZones
                 let mapset = this.vacBot.handleMapSet(payload);
-                if ((mapset["mapsetEvent"] !== 'error') || (mapset["mapsetEvent"] !== 'skip')) { //skip if not both boundary types are already processed
+                if ((mapset["mapsetEvent"] !== 'error') && (mapset["mapsetEvent"] !== 'skip')) { //skip if not both boundary types are already processed
                     this.emitMessage(mapset["mapsetEvent"], mapset["mapsetData"]);
                 }
                 break;
