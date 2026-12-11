@@ -27,6 +27,12 @@
 - Project owner subsequently confirmed custom-area operation and history appear to work in practice.
 
 Earlier development versions introduced multi-robot control, map rendering, room and custom-area controls, multi-floor display and cloud-session recovery.
+## 0.10.118 (2026-12-05)
+
+- Add Ecovacs API v2 authentication support.
+- Support HIGH_RISK email verification for Ecovacs accounts.
+- Improve authentication error handling and regression tests.
+
 ## 0.10.117 (2026-11-28)
 
 - Fix the ioBroker object hierarchy by creating the `devices` folder.

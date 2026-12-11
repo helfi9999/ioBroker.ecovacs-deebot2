@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.122",
+    "version": "0.10.123",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.123": {
+        "en": "Fix MQTT disconnect handling during adapter shutdown and restart.\nPrevent ioBroker shutdown timer warnings by using native Node.js timers.\nImprove MQTT unsubscribe error handling and socket cleanup.\nUpdate MQTT.js to 5.16.1 and refresh dependencies.\nVerify clean adapter restarts with two real Ecovacs robots.",
+        "de": "Korrigiert MQTT-Trennvorgänge beim Aus- und Neustarten des Adapters.\nBeugen Sie ioBroker-Abschaltwarnungen mit nativen Node.js Timern vor.\nVerbessern Sie MQTT-Abmeldefehler und Sockets.\nUpdaten Sie MQTT.js auf 5.16.1 und Abhängigkeiten.\nPrüfe Adapterneustarts mit zwei echten Ecovacs-Robotern.",
+        "ru": "Исправьте обработку разъединения MQTT во время выключения и перезапуска адаптера.\nПредотвратите предупреждения таймера выключения IOBroker с помощью встроенных таймеров Node.js.\nУлучшите обработку ошибок при отмене подписки MQTT и очистку сокетов.\nОбновите MQTT.js до версии 5.16.1 и обновите зависимости.\nУбедитесь, что адаптер полностью перезагружается с помощью двух настоящих роботов Ecovacs.",
+        "pt": "Corrija a desconexão do MQTT ao desligar e reiniciar o adaptador.\nEvite avisos de desligamento do IOBroker usando o Node.js nativo.\nMelhore o tratamento de erros e a limpeza de soquetes do MQTT.\nAtualize o MQTT.js para 5.16.1 e as dependências.\nReinicie o adaptador limpo com dois robôs Ecovacs reais.",
+        "nl": "Herstel de verwerking van de MQTT-verbinding tijdens het afsluiten en opnieuw opstarten van de adapter.\nVoorkom waarschuwingen voor de uitschakeltimer van IOBroker door de ingebouwde timers van Node.js te gebruiken.\nVerbeter de verwerking van MQTT-afmeldingsfouten en het opschonen van sockets.\nUpdate MQTT.js naar 5.16.1 en vernieuw de afhankelijkheden.\nControleer of een schone adapter opnieuw wordt opgestart met twee echte Ecovacs-robots.",
+        "fr": "Corrigez la déconnexion MQTT à l'arrêt et au redémarrage de l'adaptateur.\nÉvitez les alertes d'arrêt d'IOBroker à l'aide des minuteurs natifs de Node.js.\nAméliorez la gestion des désabonnements MQTT et le nettoyage des sockets.\nPassez MQTT.js à la 5.16.1 et actualisez les dépendances.\nVérifiez que Clean Adapter redémarre avec deux vrais robots Ecovacs.",
+        "it": "Risolve la disconnessione MQTT durante lo spegnimento e il riavvio\nEvita gli avvisi di spegnimento di IOBroker usando timer nativi di Node.js.\nMigliora la gestione degli errori MQTT e la pulizia dei socket.\nAggiorna MQTT.js a 5.16.1 e le dipendenze.\nVerifichi che Clean Adapter si riavvii con due veri robot Ecovacs",
+        "es": "Corregir la desconexión de MQTT al apagar y reiniciar el adaptador.\nEvite los avisos del temporizador de cierre de IOBroker con los temporizadores nativos de Node.js.\nMejore la gestión de errores de cancelación y limpieza de sockets en MQTT\nActualice MQTT.js a 5.16.1 y actualice las dependencias.\nCompruebe que Clean Adapter se reinicia con dos robots Ecovacs reales.",
+        "pl": "Napraw obsługę odłączania MQTT podczas wyłączania i ponownego uruchomienia adaptera.\nZapobiegaj ostrzeżeniom o wyłączaniu timera ioBroker za pomocą natywnych timerów Node.js.\nPopraw obsługę błędów rezygnacji z subskrypcji MQTT i czyszczenie gniazd.\nZaktualizuj MQTT.js do wersji 5.16.1 i odśwież zależności.\nSprawdź, czy czysty adapter uruchamia się ponownie za pomocą dwóch prawdziwych robotów Ecovacs.",
+        "uk": "Виправлено обробку відключення MQTT під час відключення адаптера та перезавантаження.\nЗапобігайте попередженням таймера вимкнення IObroker за допомогою нативних таймерів Node.js.\nПоліпшити обробку помилок скасування підписки MQTT та очищення сокетів.\nОновіть MQTT.js до 5.16.1 та оновіть залежності.\nПеревірте перезавантаження чистого адаптера за допомогою двох справжніх роботів Ecovacs.",
+        "zh-cn": "修复适配器关闭和重启期间的 MQTT 断开处理问题。\n使用原生 Node.js 计时器防止 IOBroker 关机计时器警告。\n改进 MQTT 取消订阅错误处理和套接字清理。\n将 MQTT.js 更新到 5.16.1 并刷新依赖关系。\n使用两个真正的 Ecovacs 机器人验证干净的适配器是否能重新启动。"
+      },
       "0.10.122": {
         "en": "Add a multilingual `info.unreachable` maintenance indicator for each robot, reflecting the inverse of its connection state.\nMove developer setup and testing instructions to `DEVELOPMENT.md`.\nUpdate ioBroker testing tools and pin `cross-spawn` to a patched version.",
         "de": "Fügen Sie für jeden Roboter eine mehrsprachige Wartungsanzeige „info.unreachable“ hinzu.\nEntwickler-Setup und Testanleitungen nach `Development.md` verschieben.\nAktualisiere die ioBroker-Testtools und pinge „Cross-Spawn“ an.",
@@ -135,19 +148,6 @@
         "pl": "Napraw hierarchię obiektów ioBroker, tworząc folder `devices`.\nPrawidłowe role stanu wyboru mapy.\nUżywaj nazw obiektów typu plain-string dla zgodności struktury obiektów ioBroker.\nDodaj testy regresji dla skorygowanej struktury obiektu.",
         "uk": "Виправте ієрархію об'єктів IObroker, створивши папку `devices`.\nПравильні ролі стану вибору карти.\nВикористовуйте імена об'єктів із звичайним рядком для сумісності структури об'єктів IObroker.\nДодайте регресійні тести для виправленої структури об'єкта.",
         "zh-cn": "通过创建 “设备” 文件夹来修复 IOBroker 对象层次结构。\n更正地图选择状态角色。\n使用纯字符串对象名称来兼容 IOBroker 对象结构。\n为校正后的对象结构添加回归测试。"
-      },
-      "0.10.116": {
-        "en": "Use official ioBroker GitHub Actions for adapter checks and tests.\nAdd the standard test:unit command while preserving existing unit tests.\nImprove compatibility with the ioBroker repository checker.",
-        "de": "Nutze offizielle ioBroker GitHub Actions für Adaptertests.\nFügen Sie den Standardbefehl test:unit hinzu und behalten Sie die Tests bei.\nVerbessern Sie die Kompatibilität mit dem ioBroker Repository-Checker.",
-        "ru": "Используйте официальные действия IOBroker GitHub для проверок и тестов адаптеров.\nДобавьте стандартную команду test:unit, сохранив существующие модульные тесты.\nУлучшите совместимость с средством проверки репозитория IOBroker.",
-        "pt": "Use o IOBroker GitHub Actions oficial para checar adaptadores.\nAdicione o comando test:unit padrão preservando os testes atuais.\nMelhore a compatibilidade com o repositório IOBroker.",
-        "nl": "Gebruik de officiële GitHub-acties van IOBroker voor het controleren en testen van adapters.\nVoeg het standaardcommando test:unit toe met behoud van bestaande unit-tests.\nVerbeter de compatibiliteit met de ioBroker repository checker.",
-        "fr": "Utilisez les actions GitHub officielles d'IOBroker pour tester.\nAjoutez la commande standard test:unit tout en préservant les tests unitaires existants.\nAméliorez la compatibilité avec le vérificateur de dépôt IObroker.",
-        "it": "Usa GitHub Actions ufficiali di IOBroker per test e test.\nAggiunga il comando standard test:unit mantenendo gli unit test esistenti.\nMigliora la compatibilità con IOBroker Repository Checker.",
-        "es": "Use GitHub Actions oficiales de IOBroker para comprobar y probar adaptadores.\nAñada el comando test:unit estándar conservando las pruebas unitarias existentes.\nMejore la compatibilidad con el comprobador de repositorios de IOBroker.",
-        "pl": "Skorzystaj z oficjalnych operacji ioBroker GitHub do sprawdzania i testów adaptera.\nDodaj standardowe polecenie test:unit zachowując istniejące testy jednostkowe.\nPopraw kompatybilność z modułem sprawdzającym repozytorium ioBroker.",
-        "uk": "Використовуйте офіційні дії ioBroker GitHub для перевірки та тестування адаптера.\nДодайте стандартну команду test:unit, зберігаючи існуючі одиничні тести.\nПокращення сумісності з перевіркою сховища IObroker.",
-        "zh-cn": "使用官方 IOBroker GitHub 操作进行适配器检查和测试。\n添加标准 test: unit 命令，同时保留现有的单元测试。\n提高与 IOBroker 存储库检查器的兼容性。"
       }
     },
     "licenseInformation": {

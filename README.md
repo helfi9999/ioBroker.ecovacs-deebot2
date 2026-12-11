@@ -61,7 +61,7 @@ For reports, include the adapter version, robot model, cleaning mode, whether th
 Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 0.10.123 (2026-12-11)
 
 - Fix MQTT disconnect handling during adapter shutdown and restart.
 - Prevent ioBroker shutdown timer warnings by using native Node.js timers.
@@ -92,12 +92,6 @@ Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVEL
 - Add German and English translations for ioBroker object names.
 - Add regression tests for multilingual object names.
 - Reduce npm package size by excluding TypeScript sources and tsconfig.json.
-
-### 0.10.118 (2026-12-05)
-
-- Add Ecovacs API v2 authentication support.
-- Support HIGH_RISK email verification for Ecovacs accounts.
-- Improve authentication error handling and regression tests.
 
 Earlier releases are documented in [CHANGELOG_OLD.md](CHANGELOG_OLD.md).
 
