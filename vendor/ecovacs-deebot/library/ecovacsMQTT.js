@@ -52,6 +52,7 @@ class EcovacsMQTT extends Ecovacs {
      * Connect to the MQTT server and listen to broadcast messages
      */
     connect() {
+        this.disconnectPromise = null;
         tools.envLogHeader(`connect()`);
         let url = `mqtts://${this.serverAddress}:${this.serverPort}`;
         const clientId = this.username + '/' + this.resource;
@@ -300,19 +301,35 @@ class EcovacsMQTT extends Ecovacs {
      * Disconnect the MQTT client
      */
     async disconnect() {
-        return new Promise((resolve, reject) => {
-            this.client.unsubscribe(this.channel, error => {
+        if (this.disconnectPromise) {
+            return this.disconnectPromise;
+        }
+
+        const client = this.client;
+        if (!client || client.disconnecting) {
+            return true;
+        }
+
+        if (!client.connected) {
+            client.end(true);
+            return true;
+        }
+
+        this.disconnectPromise = new Promise((resolve, reject) => {
+            client.unsubscribe(this.channel, error => {
                 if (error) {
                     tools.envLogError(`error unsubscribing from the atr channel: ${error.toString()}`);
+                    client.end(true);
                     reject(false);
                 } else {
                     tools.envLogSuccess(`successfully unsubscribed from the atr channel`);
                     tools.envLogInfo(`now trying to close MQTT client connection ...`);
-                    this.client.end();
+                    client.end();
                     resolve(true);
                 }
             });
         });
+        return this.disconnectPromise;
     }
 }
 

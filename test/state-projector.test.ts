@@ -1134,3 +1134,33 @@ void test("connection changes update reachable and unreachable states", async ()
     },
   ]);
 });
+
+void test("MQTT guard avoids closing an already disconnecting socket", async () => {
+  const warnings: string[] = [];
+  let closeCount = 0;
+
+  const protocol = {
+    client: {
+      disconnecting: true,
+      end: () => {
+        closeCount++;
+      },
+    },
+    // Reproduce the upstream MQTT library's rejection with false.
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+    disconnect: () => Promise.reject(false),
+  };
+
+  const robot = { on() {}, run() {}, ecovacs: protocol };
+
+  new VacBotTransport(
+    robot,
+    (message) => warnings.push(message),
+    testTimerService,
+  );
+
+  await protocol.disconnect();
+
+  assert.equal(closeCount, 0);
+  assert.match(warnings.join(" "), /unsubscribe failed.*false/);
+});

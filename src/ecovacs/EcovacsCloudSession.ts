@@ -49,7 +49,7 @@ interface VacBotLike {
     disconnect?: () => unknown;
     on?: (event: string, listener: () => void) => void;
     removeListener?: (event: string, listener: () => void) => void;
-    client?: { end(force?: boolean): unknown };
+    client?: { end(force?: boolean): unknown; disconnecting?: boolean };
   };
   deviceImageURL?: string;
   currentSpotAreas?: unknown;
@@ -981,9 +981,11 @@ export class VacBotTransport implements RobotTransport {
               : String(error);
         this.warn(`Ecovacs disconnect failed: ${detail}`);
         try {
-          // Upstream skips client.end() when unsubscribe fails. Close the
-          // remaining socket so stopping the adapter cannot leave it alive.
-          protocol.client?.end(true);
+          // The vendor may already have initiated socket shutdown.
+          // Keep the fallback for errors that leave the socket open.
+          if (protocol.client && !protocol.client.disconnecting) {
+            protocol.client.end(true);
+          }
         } catch (closeError) {
           this.warn(
             `Ecovacs MQTT close failed: ${closeError instanceof Error ? closeError.message : String(closeError)}`,
@@ -1045,22 +1047,18 @@ export class VacBotTransport implements RobotTransport {
       return;
     }
 
-    let timeout: ioBroker.Timeout | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
 
     try {
       await Promise.race([
         Promise.resolve().then(disconnect),
         new Promise<void>((resolve) => {
-          timeout = this.timers.setTimeout(() => {
+          // Native timer: ioBroker does not allow new adapter timers during unload.
+          timeout = setTimeout(() => {
             timedOut = true;
             resolve();
           }, 1000);
-
-          if (timeout === undefined) {
-            timedOut = true;
-            resolve();
-          }
         }),
       ]);
 
@@ -1076,7 +1074,7 @@ export class VacBotTransport implements RobotTransport {
       }
     } finally {
       if (timeout !== undefined) {
-        this.timers.clearTimeout(timeout);
+        clearTimeout(timeout);
       }
     }
   }

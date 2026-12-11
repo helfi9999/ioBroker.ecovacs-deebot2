@@ -213,3 +213,133 @@ void test("GetCleanLogs handles rejected cloud requests", () => {
     "Cloud request must handle rejected promises",
   );
 });
+
+void test("MQTT disconnect unsubscribes and closes a connected client", async () => {
+  const Protocol = ecovacsRequire("./library/ecovacsMQTT");
+  const protocol = Object.create(Protocol.prototype);
+  const calls: string[] = [];
+
+  protocol.channel = "test/channel";
+  protocol.client = {
+    connected: true,
+    disconnecting: false,
+    unsubscribe: (channel: string, callback: (error?: Error) => void) => {
+      assert.equal(channel, "test/channel");
+      calls.push("unsubscribe");
+      callback();
+    },
+    end: () => {
+      calls.push("end");
+    },
+  };
+
+  await protocol.disconnect();
+  assert.deepEqual(calls, ["unsubscribe", "end"]);
+});
+
+void test("MQTT disconnect skips unsubscribe when already disconnected", async () => {
+  const Protocol = ecovacsRequire("./library/ecovacsMQTT");
+  const protocol = Object.create(Protocol.prototype);
+  const calls: string[] = [];
+
+  protocol.channel = "test/channel";
+  protocol.client = {
+    connected: false,
+    disconnecting: true,
+    unsubscribe: (_channel: string, callback: (error?: Error) => void) => {
+      calls.push("unsubscribe");
+      callback();
+    },
+    end: () => {
+      calls.push("end");
+    },
+  };
+
+  await protocol.disconnect();
+  assert.deepEqual(calls, []);
+});
+
+void test("MQTT unsubscribe failure still closes the client", async () => {
+  const Protocol = ecovacsRequire("./library/ecovacsMQTT");
+  const protocol = Object.create(Protocol.prototype);
+  const calls: string[] = [];
+
+  protocol.channel = "test/channel";
+  protocol.client = {
+    connected: true,
+    disconnecting: false,
+    unsubscribe: (_channel: string, callback: (error?: Error) => void) => {
+      calls.push("unsubscribe");
+      callback(new Error("unsubscribe rejected"));
+    },
+    end: () => {
+      calls.push("end");
+    },
+  };
+
+  try {
+    await protocol.disconnect();
+  } catch {
+    // The existing vendor API may reject; socket cleanup is required either way.
+  }
+
+  assert.deepEqual(calls, ["unsubscribe", "end"]);
+});
+
+void test("MQTT concurrent disconnect calls share one cleanup", async () => {
+  const Protocol = ecovacsRequire("./library/ecovacsMQTT");
+  const protocol = Object.create(Protocol.prototype);
+  let unsubscribeCount = 0;
+  let endCount = 0;
+  let unsubscribeCallback: ((error?: Error) => void) | undefined;
+
+  protocol.channel = "test/channel";
+  protocol.client = {
+    connected: true,
+    disconnecting: false,
+    unsubscribe: (_channel: string, callback: (error?: Error) => void) => {
+      unsubscribeCount++;
+      unsubscribeCallback = callback;
+    },
+    end: () => {
+      endCount++;
+    },
+  };
+
+  const first = protocol.disconnect();
+  const second = protocol.disconnect();
+
+  assert.equal(unsubscribeCount, 1);
+  assert.ok(unsubscribeCallback);
+
+  unsubscribeCallback();
+  await Promise.all([first, second]);
+
+  assert.equal(endCount, 1);
+});
+
+void test("MQTT repeated disconnect does not unsubscribe twice", async () => {
+  const Protocol = ecovacsRequire("./library/ecovacsMQTT");
+  const protocol = Object.create(Protocol.prototype);
+  let unsubscribeCount = 0;
+  let endCount = 0;
+
+  protocol.channel = "test/channel";
+  protocol.client = {
+    connected: true,
+    disconnecting: false,
+    unsubscribe: (_channel: string, callback: (error?: Error) => void) => {
+      unsubscribeCount++;
+      callback();
+    },
+    end: () => {
+      endCount++;
+    },
+  };
+
+  await protocol.disconnect();
+  await protocol.disconnect();
+
+  assert.equal(unsubscribeCount, 1);
+  assert.equal(endCount, 1);
+});

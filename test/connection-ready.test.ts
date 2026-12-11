@@ -285,9 +285,8 @@ void test("MQTT disconnect timeout forces socket close", async () => {
     warn: (message: string) => warnings.push(message),
     timers: {
       ...testTimerService,
-      setTimeout: (callback: () => void) => {
-        queueMicrotask(callback);
-        return undefined;
+      setTimeout: () => {
+        throw new Error("ioBroker timer must not be used during MQTT shutdown");
       },
     },
     vacbot: {
@@ -304,6 +303,7 @@ void test("MQTT disconnect timeout forces socket close", async () => {
   });
 
   await transport.disconnect();
+
   assert.equal(forcedClose, true);
   assert.match(warnings.join(" "), /MQTT disconnect timed out/);
 });
@@ -314,10 +314,6 @@ void test("MQTT forced-close failure does not reject disconnect", async () => {
 
   Object.assign(transport, {
     warn: (message: string) => warnings.push(message),
-    timers: {
-      ...testTimerService,
-      setTimeout: () => undefined,
-    },
     vacbot: {
       ecovacs: Object.assign(protocol, {
         client: {
@@ -332,50 +328,39 @@ void test("MQTT forced-close failure does not reject disconnect", async () => {
   });
 
   await transport.disconnect();
+
+  assert.match(warnings.join(" "), /MQTT disconnect timed out/);
   assert.match(warnings.join(" "), /Socket close failed/);
 });
 
-void test("MQTT disconnect registered timeout forces socket close", async () => {
+void test("MQTT disconnect does not create an ioBroker shutdown timer", async () => {
   const { transport, protocol } = createTransport(() => {});
-  let timeoutCallback: (() => void) | undefined;
-  let timeoutDelay: number | undefined;
-  let timeoutCleared = false;
+  let adapterTimerCalled = false;
   let forcedClose = false;
 
   Object.assign(transport, {
-    warn: () => {},
     timers: {
       ...testTimerService,
-      setTimeout: (callback: () => void, delay: number) => {
-        timeoutCallback = callback;
-        timeoutDelay = delay;
-        return 1 as unknown as ioBroker.Timeout;
-      },
-      clearTimeout: () => {
-        timeoutCleared = true;
+      setTimeout: () => {
+        adapterTimerCalled = true;
+        return undefined;
       },
     },
     vacbot: {
       ecovacs: Object.assign(protocol, {
         client: {
-          end: (force: boolean) => {
-            forcedClose = force;
+          end: () => {
+            forcedClose = true;
           },
         },
       }),
       getProtocol: () => "MQTT",
-      disconnectAsync: () => new Promise<void>(() => {}),
+      disconnectAsync: async () => {},
     },
   });
 
-  const pending = transport.disconnect();
+  await transport.disconnect();
 
-  assert.equal(timeoutDelay, 1000);
-  assert.ok(timeoutCallback);
-
-  timeoutCallback();
-  await pending;
-
-  assert.equal(forcedClose, true);
-  assert.equal(timeoutCleared, true);
+  assert.equal(adapterTimerCalled, false);
+  assert.equal(forcedClose, false);
 });
