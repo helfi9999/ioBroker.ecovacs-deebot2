@@ -44,6 +44,9 @@ function apiValueToString(value: unknown, fallback = ""): string {
 
 interface VacBotLike {
   timerService?: TimerService;
+  createMapDataObject?: boolean;
+  mapDataObject?: unknown;
+  mapDataObjectQueue?: Array<{ type?: string }>;
   ecovacs?: {
     handleMessage?: (topic: string, payload: unknown, type?: string) => void;
     disconnect?: () => unknown;
@@ -572,6 +575,8 @@ export class ModernEcovacsAuthenticator {
  */
 export class VacBotTransport implements RobotTransport {
   private readonly warn: (message: string) => void;
+  private readonly mapDiagnosticsEnabled =
+    process.env.ECOVACS_MAP_DIAGNOSTICS === "1";
   private readonly listeners = new Set<
     (update: RobotMapSourceUpdate) => void
   >();
@@ -623,7 +628,21 @@ export class VacBotTransport implements RobotTransport {
     this.vacbot.timerService = this.timers;
     this.guardProtocolDisconnect();
     this.ignoreMalformedXmlMessages();
+    if (this.mapDiagnosticsEnabled) {
+      for (const event of [
+        "Maps",
+        "MapSpotAreas",
+        "MapSpotAreaInfo",
+        "MapVirtualBoundaries",
+        "MapVirtualBoundaryInfo",
+        "MapDataReady",
+        "MapSet_V2",
+      ]) {
+        this.listen(event, (value) => this.logMapDiagnostic(event, value));
+      }
+    }
     this.listen("MapDataObject", (value) => {
+      this.logMapDiagnostic("MapDataObject", value);
       this.maps = value ?? [];
       this.clearMapRetries();
       this.emitMap();
@@ -1739,6 +1758,33 @@ export class VacBotTransport implements RobotTransport {
         // Some models do not implement every position command. Map discovery continues.
       }
     }
+  }
+
+  private logMapDiagnostic(event: string, value: unknown): void {
+    if (!this.mapDiagnosticsEnabled) {
+      return;
+    }
+
+    const queue = this.vacbot.mapDataObjectQueue ?? [];
+    const types =
+      [...new Set(queue.map((item) => item.type ?? "unknown"))]
+        .sort()
+        .join(",") || "none";
+
+    let count = "unknown";
+    if (Array.isArray(value)) {
+      count = String(value.length);
+    } else if (value !== null && typeof value === "object") {
+      const maps = (value as Record<string, unknown>).maps;
+      if (Array.isArray(maps)) {
+        count = String(maps.length);
+      }
+    }
+
+    this.warn(
+      `[map-diagnostic] event=${event} maps=${count} ` +
+        `pending=${queue.length} types=${types}`,
+    );
   }
 
   private clearMapRetries(): void {
