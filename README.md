@@ -61,6 +61,14 @@ For reports, include the adapter version, robot model, cleaning mode, whether th
 Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Changelog
+### **WORK IN PROGRESS**
+
+- Fix MQTT disconnect handling during adapter shutdown and restart.
+- Prevent ioBroker shutdown timer warnings by using native Node.js timers.
+- Improve MQTT unsubscribe error handling and socket cleanup.
+- Update MQTT.js to 5.16.1 and refresh dependencies.
+- Verify clean adapter restarts with two real Ecovacs robots.
+
 ### 0.10.122 (2026-12-10)
 
 - Add a multilingual `info.unreachable` maintenance indicator for each robot, reflecting the inverse of its connection state.
