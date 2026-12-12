@@ -636,6 +636,7 @@ export class VacBotTransport implements RobotTransport {
         "MapVirtualBoundaries",
         "MapVirtualBoundaryInfo",
         "MapDataReady",
+        "MapInfo_V2",
         "MapSet_V2",
       ]) {
         this.listen(event, (value) => this.logMapDiagnostic(event, value));

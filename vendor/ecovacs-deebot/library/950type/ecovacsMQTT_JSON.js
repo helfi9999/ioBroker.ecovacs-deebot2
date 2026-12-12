@@ -594,6 +594,12 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
             case "MapInfo_V2": {
                 try {
                     this.vacBot.handleMapInfoV2(payload);
+                    this.emitMessage("MapInfo_V2", undefined);
+                    const mid = this.vacBot.currentMapMID;
+                    if (mid !== null && mid !== undefined &&
+                        String(mid).trim() !== "") {
+                        this.emitMessage("CurrentMapMID", mid);
+                    }
                 } catch (e) {
                     tools.envLogError(`error on handling MapInfo_V2: ${e.message}`);
                 }

@@ -50,10 +50,12 @@ void test("map diagnostics are disabled unless explicitly enabled", () => {
       };
 
       bot.emit("Maps", payload);
+      bot.emit("MapInfo_V2", undefined);
 
       if (enabled) {
-        assert.equal(messages.length, 1);
+        assert.equal(messages.length, 2);
         assert.match(messages[0], /event=Maps/);
+        assert.match(messages[1], /event=MapInfo_V2/);
         assert.match(messages[0], /maps=1/);
         assert.match(messages[0], /pending=1/);
         assert.match(messages[0], /types=GetSpotAreas/);

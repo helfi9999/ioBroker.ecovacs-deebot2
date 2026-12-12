@@ -108,3 +108,61 @@ void test("MQTT Pos accepts valid zero coordinates and rejects invalid values", 
     );
   }
 });
+
+void test("MQTT MapInfo_V2 forwards valid map IDs without exposing payload", async () => {
+  const Protocol = ecovacsRequire("./library/950type/ecovacsMQTT_JSON");
+
+  for (const mid of ["test-map-v2", "", null]) {
+    const emitted: Array<{ event: string; value: unknown }> = [];
+    const protocol = Object.create(Protocol.prototype);
+
+    protocol.vacBot = {
+      currentMapMID: null,
+      handleMapInfoV2: (payload: { mid: unknown }) => {
+        protocol.vacBot.currentMapMID = payload.mid;
+      },
+    };
+
+    protocol.emitMessage = (event: string, value: unknown) => {
+      emitted.push({ event, value });
+    };
+
+    protocol.handleMessage(
+      "MapInfo_V2",
+      {
+        body: {
+          code: 0,
+          msg: "ok",
+          data: {
+            mid,
+            name: "PRIVATE_MAP_NAME",
+            info: "PRIVATE_MAP_DATA",
+          },
+        },
+      },
+      "response",
+    );
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    assert.ok(
+      emitted.some((entry) => entry.event === "MapInfo_V2"),
+      "V2 map response should be observable",
+    );
+
+    const mapIdEvents = emitted.filter(
+      (entry) => entry.event === "CurrentMapMID",
+    );
+
+    if (mid) {
+      assert.deepEqual(mapIdEvents, [{ event: "CurrentMapMID", value: mid }]);
+    } else {
+      assert.deepEqual(mapIdEvents, []);
+    }
+
+    assert.doesNotMatch(
+      JSON.stringify(emitted),
+      /PRIVATE_MAP_NAME|PRIVATE_MAP_DATA/,
+    );
+  }
+});
