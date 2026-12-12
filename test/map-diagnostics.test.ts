@@ -73,3 +73,74 @@ void test("map diagnostics are disabled unless explicitly enabled", () => {
     }
   }
 });
+
+void test("map diagnostics report requests and retries without extra commands", () => {
+  const previous = process.env.ECOVACS_MAP_DIAGNOSTICS;
+  process.env.ECOVACS_MAP_DIAGNOSTICS = "1";
+
+  try {
+    const bot = new EventEmitter() as EventEmitter & {
+      mapDataObjectQueue: Array<{ type: string }>;
+      run: (command: string, ...args: unknown[]) => void;
+    };
+
+    const commands: string[] = [];
+    const messages: string[] = [];
+    const scheduled: Array<{
+      callback: () => void;
+      delay: number;
+    }> = [];
+
+    bot.mapDataObjectQueue = [{ type: "GetSpotAreas" }];
+    bot.run = (command) => commands.push(command);
+
+    const transport = new VacBotTransport(
+      bot,
+      (message) => messages.push(message),
+      {
+        setTimeout: (callback, delay) => {
+          scheduled.push({ callback, delay });
+          return scheduled.length as unknown as ioBroker.Timeout;
+        },
+        clearTimeout: () => {},
+        setInterval: () => undefined,
+        clearInterval: () => {},
+      },
+    );
+
+    transport.requestMap();
+
+    assert.deepEqual(commands, [
+      "GetMaps",
+      "GetMultiMapState",
+      "GetChargerPos",
+      "GetPosition",
+    ]);
+    assert.deepEqual(
+      scheduled.map((timer) => timer.delay),
+      [15_000, 45_000],
+    );
+
+    assert.equal(
+      messages.filter((message) => message.includes("event=MapRequest")).length,
+      1,
+    );
+
+    scheduled[0].callback();
+
+    assert.equal(
+      messages.filter((message) => message.includes("event=MapRetry")).length,
+      1,
+    );
+    assert.equal(commands.length, 8);
+    assert.ok(
+      messages.every((message) => !message.includes("PRIVATE_COORDINATES")),
+    );
+  } finally {
+    if (previous === undefined) {
+      delete process.env.ECOVACS_MAP_DIAGNOSTICS;
+    } else {
+      process.env.ECOVACS_MAP_DIAGNOSTICS = previous;
+    }
+  }
+});

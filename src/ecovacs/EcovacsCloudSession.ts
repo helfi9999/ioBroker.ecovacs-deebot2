@@ -1459,6 +1459,7 @@ export class VacBotTransport implements RobotTransport {
    */
   requestMap(): void {
     this.runMapCommands();
+    this.logMapDiagnostic("MapRequest", undefined);
     if (
       this.mapRetryTimers.size === 0 &&
       (!Array.isArray(this.maps) || this.maps.length === 0)
@@ -1469,6 +1470,7 @@ export class VacBotTransport implements RobotTransport {
             this.mapRetryTimers.delete(timer);
           }
           if (!Array.isArray(this.maps) || this.maps.length === 0) {
+            this.logMapDiagnostic("MapRetry", undefined);
             this.runMapCommands();
           }
         }, delay);
