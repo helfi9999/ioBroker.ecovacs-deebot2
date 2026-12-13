@@ -1,0 +1,2 @@
+# Preserve exact vendor source bytes for SHA-256 verification.
+vendor/** -text
