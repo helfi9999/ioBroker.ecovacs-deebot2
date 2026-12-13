@@ -575,8 +575,7 @@ export class ModernEcovacsAuthenticator {
  */
 export class VacBotTransport implements RobotTransport {
   private readonly warn: (message: string) => void;
-  private readonly mapDiagnosticsEnabled =
-    process.env.ECOVACS_MAP_DIAGNOSTICS === "1";
+  private readonly mapDiagnosticsEnabled: boolean;
   private readonly listeners = new Set<
     (update: RobotMapSourceUpdate) => void
   >();
@@ -618,12 +617,17 @@ export class VacBotTransport implements RobotTransport {
    * @param vacbot - Underlying Ecovacs robot implementation.
    * @param warn - Callback used to report warnings.
    * @param timers - Timer service supplied by the adapter.
+   * @param mapDiagnosticsEnabled - Enables extended map diagnostics.
    */
   constructor(
     private readonly vacbot: VacBotLike,
     warn: ((message: string) => void) | undefined,
     private readonly timers: TimerService,
+    mapDiagnosticsEnabled = false,
   ) {
+    this.mapDiagnosticsEnabled =
+      mapDiagnosticsEnabled === true ||
+      process.env.ECOVACS_MAP_DIAGNOSTICS === "1";
     this.warn = warn ?? (() => {});
     this.vacbot.timerService = this.timers;
     this.guardProtocolDisconnect();
@@ -1917,6 +1921,7 @@ export class EcovacsCloudSession implements CloudSession {
    * @param options.deviceId - Stable client device identifier.
    * @param options.country - Two-letter country code.
    * @param options.continent - Ecovacs server region.
+   * @param options.mapDiagnosticsEnabled - Enables extended map diagnostics.
    * @param warn - Callback used to report warnings.
    * @param timers - Timer service supplied by the adapter.
    * @param fetcher - Optional HTTP transport for authentication tests.
@@ -1926,6 +1931,7 @@ export class EcovacsCloudSession implements CloudSession {
       deviceId: string;
       country: string;
       continent: string;
+      mapDiagnosticsEnabled?: boolean;
     },
     private readonly warn: (message: string) => void,
     private readonly timers: TimerService,
@@ -2077,6 +2083,7 @@ export class EcovacsCloudSession implements CloudSession {
       this.api.getVacBotObj(raw),
       (message) => this.warn(`${robot.name}: ${message}`),
       this.timers,
+      this.options.mapDiagnosticsEnabled,
     );
   }
 
@@ -2171,11 +2178,13 @@ export class EcovacsCloudSessionFactory implements CloudSessionFactory {
    * @param options.deviceId - Stable client device identifier.
    * @param options.country - Two-letter country code.
    * @param options.continent - Ecovacs server region.
+   * @param options.mapDiagnosticsEnabled - Enables extended map diagnostics.
    */
   create(options: {
     deviceId: string;
     country: string;
     continent: string;
+    mapDiagnosticsEnabled?: boolean;
   }): CloudSession {
     return new EcovacsCloudSession(options, this.warn, this.timers);
   }

@@ -12,8 +12,16 @@ void test("map diagnostics are disabled unless explicitly enabled", () => {
   const previous = process.env.ECOVACS_MAP_DIAGNOSTICS;
 
   try {
-    for (const enabled of [false, true]) {
-      if (enabled) {
+    for (const [configured, environmentEnabled] of [
+      [undefined, false],
+      [undefined, true],
+      [false, false],
+      [false, true],
+      [true, false],
+      [true, true],
+    ] as const) {
+      const enabled = configured === true || environmentEnabled;
+      if (environmentEnabled) {
         process.env.ECOVACS_MAP_DIAGNOSTICS = "1";
       } else {
         delete process.env.ECOVACS_MAP_DIAGNOSTICS;
@@ -38,6 +46,7 @@ void test("map diagnostics are disabled unless explicitly enabled", () => {
           setInterval: () => undefined,
           clearInterval: () => {},
         },
+        configured,
       );
 
       const payload = {

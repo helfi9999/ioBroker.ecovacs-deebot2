@@ -40,6 +40,7 @@ interface AdapterConfig {
   authUserId: string;
   authToken: string;
   pollIntervalSeconds: number;
+  mapDiagnosticsEnabled?: boolean;
   roomNames?: Array<{
     objectId: string;
     robot: string;

@@ -189,6 +189,24 @@
       "lg": 3,
       "xl": 3
     },
+    "mapDiagnosticsEnabled": {
+      "type": "checkbox",
+      "label": {
+        "de": "Erweiterte Kartendiagnose aktivieren",
+        "en": "Enable extended map diagnostics"
+      },
+      "help": {
+        "de": "Protokolliert zusätzliche Kartenereignisse zur Fehleranalyse. Nur bei Bedarf aktivieren.",
+        "en": "Logs additional map events for troubleshooting. Enable only when needed."
+      },
+      "default": false,
+      "newLine": true,
+      "sm": 12,
+      "md": 6,
+      "xs": 12,
+      "lg": 6,
+      "xl": 6
+    },
     "_roomsHeader": {
       "type": "header",
       "text": {

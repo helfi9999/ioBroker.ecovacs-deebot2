@@ -24,6 +24,7 @@ export interface SessionConfig {
   verifyId?: string;
   authUserId?: string;
   authToken?: string;
+  mapDiagnosticsEnabled?: boolean;
 }
 
 /** Indicates that Ecovacs requires additional account verification. */
@@ -109,6 +110,9 @@ export class SessionManager {
       deviceId: config.deviceId,
       country: config.country.toLowerCase(),
       continent: config.continent.toLowerCase(),
+      ...(config.mapDiagnosticsEnabled === true
+        ? { mapDiagnosticsEnabled: true }
+        : {}),
     });
 
     try {

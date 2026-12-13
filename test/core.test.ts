@@ -228,6 +228,34 @@ void test("RoomManager keeps identical room IDs on different floor scopes indepe
   assert.equal(manager.getRooms("robot:upper")[0]?.displayName, "Schlafzimmer");
 });
 
+void test("SessionManager forwards enabled map diagnostics", async () => {
+  for (const enabled of [undefined, false, true]) {
+    const cloud = new FakeSession();
+    const factory: CloudSessionFactory = {
+      create: (options) => {
+        assert.equal(
+          options.mapDiagnosticsEnabled,
+          enabled === true ? true : undefined,
+        );
+        return cloud;
+      },
+    };
+    const manager = new SessionManager(factory, logger);
+
+    await manager.login({
+      username: "user@example.org",
+      password: "secret",
+      country: "de",
+      continent: "eu",
+      deviceId: "stable",
+      ...(enabled === undefined ? {} : { mapDiagnosticsEnabled: enabled }),
+    });
+
+    assert.equal(manager.current, cloud);
+    await manager.close();
+  }
+});
+
 void test("SessionManager coalesces concurrent login attempts", async () => {
   let logins = 0;
   const cloud = new FakeSession();

@@ -107,6 +107,7 @@ export interface CloudSessionFactory {
     deviceId: string;
     country: string;
     continent: string;
+    mapDiagnosticsEnabled?: boolean;
   }): CloudSession;
 }
 

@@ -177,7 +177,8 @@
     "roomNames": [],
     "riskTicket": "",
     "verifyId": "",
-    "restartVerification": false
+    "restartVerification": false,
+    "mapDiagnosticsEnabled": false
   },
   "objects": [],
   "instanceObjects": [
