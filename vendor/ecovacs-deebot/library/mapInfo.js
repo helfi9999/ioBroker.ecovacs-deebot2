@@ -1,6 +1,6 @@
 'use strict';
 
-const tools = require("./tools");
+
 
 /**
 * Dictionary of the spot area types
@@ -93,7 +93,7 @@ class EcovacsMapSpotAreaInfo {
         }
         this.mapSpotAreaConnections = mapSpotAreaConnections;
         this.mapSpotAreaBoundaries = mapSpotAreaBoundaries;
-        this.mapSpotAreaCanvas = createCanvasFromCoordinates(mapSpotAreaBoundaries);
+        this.mapSpotAreaCanvas = null;
         this.mapSpotAreaSubType = mapSubType;
         this.mapSpotAreaSequenceNumber = null;
         this.mapSpotAreaCleanSet = {};
@@ -229,29 +229,6 @@ function getVirtualBoundaryObject(mapDataObject, mapID, virtualBoundaryID) {
         }
     }
     return null;
-}
-
-function createCanvasFromCoordinates(coordinates, width = 100, height = 100) {
-    if (!tools.isCanvasModuleAvailable()) {
-        return null;
-    }
-    let coordinateArray = coordinates.split(';');
-
-    const {createCanvas} = require('canvas');
-    const canvas = createCanvas(width, height);
-    const ctx = canvas.getContext('2d');
-    ctx.beginPath();
-    for (let i = 0; i < coordinateArray.length; i++) {
-        let xi = coordinateArray[i].split(',')[0];
-        let yi = coordinateArray[i].split(',')[1];
-        if (i === 0) {
-            ctx.moveTo(xi, yi);
-        } else {
-            ctx.lineTo(xi, yi);
-        }
-    }
-    ctx.closePath();
-    return canvas;
 }
 
 module.exports.EcovacsMap = EcovacsMap;

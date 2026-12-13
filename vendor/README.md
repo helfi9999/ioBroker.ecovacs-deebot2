@@ -48,3 +48,20 @@ were updated for the affected files.
 
 Compatibility must be verified through the adapter's automated
 tests and subsequent hardware testing.
+
+## Native canvas cleanup
+
+On 2026-12-13, the previously disabled native canvas raster renderer
+was removed from mapInfo.js and mapTemplate.js.
+
+- No native canvas dependency or installer is required.
+- The legacy map image classes remain available for compatibility.
+- Legacy PNG generation continues to return null.
+- Room geometry and map metadata remain available.
+- The LZMA map decompression implementation remains unchanged.
+- The adapter continues to use its own SVG renderer.
+- Original upstream SHA-256 values remain unchanged.
+- Distributed SHA-256 values were updated in PROVENANCE.json.
+
+Automated regression tests and hardware validation are required
+before releasing these changes.

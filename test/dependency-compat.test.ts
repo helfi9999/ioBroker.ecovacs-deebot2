@@ -239,6 +239,78 @@ void test("room geometry remains available without the unused native canvas back
   assert.equal(room.mapSpotAreaCanvas, null);
 });
 
+void test("legacy map image classes remain compatible without native canvas", async () => {
+  const { EcovacsMapImage, EcovacsLiveMapImage, mapPieceToIntArray } =
+    ecovacsRequire("./library/mapTemplate");
+
+  const tools = ecovacsRequire("./library/tools");
+
+  assert.equal(tools.isCanvasModuleAvailable(), false);
+  assert.equal(typeof mapPieceToIntArray, "function");
+
+  const image = new EcovacsMapImage("floor-1", "ol", 800, 800, 50, 2);
+
+  const live = new EcovacsLiveMapImage(
+    "floor-1",
+    "ol",
+    100,
+    100,
+    8,
+    8,
+    50,
+    "crc-1",
+  );
+
+  assert.equal(image.mapID, "floor-1");
+  assert.equal(image.mapType, "outline");
+  assert.equal(live.mapTotalWidth, 800);
+  assert.equal(live.mapTotalHeight, 800);
+
+  await image.updateMapPiece(0, 0, 0, 100, 100, "crc", "");
+  await live.updateMapPiece(0, "");
+
+  assert.equal(image.transferMapInfo, null);
+  assert.equal(live.transferMapInfo, null);
+  assert.equal(image.mapFloorCanvas, null);
+  assert.equal(live.mapWallCanvas, null);
+
+  assert.equal(await image.getBase64PNG(), null);
+  assert.equal(await live.getBase64PNG(), null);
+
+  live.updateMapDataPiecesCrc("crc-2");
+  assert.equal(live.mapDataPiecesCrc, "crc-2");
+});
+
+void test("vendor provenance matches all distributed source files", async () => {
+  const fs = await import("node:fs");
+  const crypto = await import("node:crypto");
+  const path = await import("node:path");
+
+  const root = path.resolve(process.cwd(), "vendor");
+  const provenance = JSON.parse(
+    fs.readFileSync(path.join(root, "PROVENANCE.json"), "utf8"),
+  ) as {
+    files: {
+      file: string;
+      upstreamSha256: string;
+      distributedSha256: string;
+      changed: boolean;
+    }[];
+  };
+
+  assert.ok(provenance.files.length > 0);
+
+  for (const entry of provenance.files) {
+    const actual = crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(path.join(root, entry.file)))
+      .digest("hex");
+
+    assert.equal(actual, entry.distributedSha256, entry.file);
+    assert.equal(entry.changed, actual !== entry.upstreamSha256, entry.file);
+  }
+});
+
 void test("distributed factory keeps legacy MQTT, legacy XMPP and modern model routes", (t) => {
   // A synthetic host identifier makes this an offline routing test. It does
   // not assert actual cloud connectivity or controller startup.

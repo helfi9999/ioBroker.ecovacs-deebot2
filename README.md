@@ -83,6 +83,18 @@ For reports, include the adapter version, robot model, cleaning mode, whether th
 Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Changelog
+
+### 0.10.126 (2026-12-13)
+
+- Remove the previously disabled native canvas raster renderer.
+- Preserve legacy map interfaces, room geometry and LZMA decompression.
+- Retain the adapter's SVG map renderer.
+- Update seven vendor source checksums.
+- Add automated vendor checksum and canvas compatibility tests.
+- Reduce npm package size.
+- Validate maps, rooms, robot positions and Device Manager on DEEBOT 900 Series and T30 OMNI.
+- Pass all 138 automated tests.
+
 ### 0.10.125 (2026-12-13)
 
 - Add integration with the official ioBroker Device Manager API v3.
