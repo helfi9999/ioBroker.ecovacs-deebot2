@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.123",
+    "version": "0.10.124",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -58,6 +58,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.124": {
+        "en": "Add configurable extended map diagnostics. Improve map event and room contour diagnostics. Preserve map retries after empty responses.",
+        "de": "Erweiterte Kartendiagnose über die Adaptereinstellungen aktivierbar. Verbesserte Diagnose von Kartenereignissen und Raumkonturen. Kartenabfragen werden bei leeren Antworten weiterhin wiederholt.",
+        "ru": "Добавлена настраиваемая расширенная диагностика карт. Улучшена диагностика событий карт и контуров комнат. Повторные запросы карт сохраняются при пустых ответах.",
+        "pt": "Adiciona diagnóstico avançado de mapas configurável. Melhora o diagnóstico de eventos de mapas e contornos de divisões. Mantém novas tentativas após respostas vazias.",
+        "nl": "Configureerbare uitgebreide kaartdiagnostiek toegevoegd. Verbeterde diagnose van kaartgebeurtenissen en kamercontouren. Kaartaanvragen worden bij lege antwoorden herhaald.",
+        "fr": "Ajout du diagnostic avancé configurable des cartes. Amélioration du diagnostic des événements cartographiques et des contours des pièces. Maintien des nouvelles tentatives après des réponses vides.",
+        "it": "Aggiunta della diagnostica avanzata configurabile delle mappe. Migliorata la diagnostica degli eventi delle mappe e dei contorni delle stanze. Mantenuti i tentativi dopo risposte vuote.",
+        "es": "Añade diagnóstico avanzado configurable de mapas. Mejora el diagnóstico de eventos de mapas y contornos de habitaciones. Mantiene los reintentos tras respuestas vacías.",
+        "pl": "Dodano konfigurowalną rozszerzoną diagnostykę map. Ulepszono diagnostykę zdarzeń map i konturów pomieszczeń. Zachowano ponawianie zapytań po pustych odpowiedziach.",
+        "uk": "Додано налаштовувану розширену діагностику карт. Покращено діагностику подій карт і контурів кімнат. Збережено повторні запити після порожніх відповідей.",
+        "zh-cn": "新增可配置的扩展地图诊断功能。改进地图事件和房间轮廓诊断。收到空响应后继续重试地图请求。"
+      },
       "0.10.123": {
         "en": "Fix MQTT disconnect handling during adapter shutdown and restart.\nPrevent ioBroker shutdown timer warnings by using native Node.js timers.\nImprove MQTT unsubscribe error handling and socket cleanup.\nUpdate MQTT.js to 5.16.1 and refresh dependencies.\nVerify clean adapter restarts with two real Ecovacs robots.",
         "de": "Korrigiert MQTT-Trennvorgänge beim Aus- und Neustarten des Adapters.\nBeugen Sie ioBroker-Abschaltwarnungen mit nativen Node.js Timern vor.\nVerbessern Sie MQTT-Abmeldefehler und Sockets.\nUpdaten Sie MQTT.js auf 5.16.1 und Abhängigkeiten.\nPrüfe Adapterneustarts mit zwei echten Ecovacs-Robotern.",
