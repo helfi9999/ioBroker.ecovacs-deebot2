@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot2",
-    "version": "0.10.126",
+    "version": "0.10.127",
     "titleLang": {
       "en": "Ecovacs Deebot 2",
       "de": "Ecovacs Deebot 2",
@@ -62,6 +62,19 @@
     ],
     "icon": "ecovacs-deebot2.png",
     "news": {
+      "0.10.127": {
+        "en": "Simplify legacy vendor logging, remove the chalk runtime dependency and uncontrolled MQTT payload logging, preserve extended map diagnostics, and add regression tests.",
+        "de": "Alte Vendor-Protokollierung vereinfacht, Chalk-Laufzeitabhängigkeit und unkontrollierte MQTT-Rohdatenausgaben entfernt, erweiterte Kartendiagnose erhalten und Regressionstests ergänzt.",
+        "ru": "Упрощено устаревшее журналирование, удалены зависимость chalk и неконтролируемый вывод данных MQTT, сохранена расширенная диагностика карт и добавлены регрессионные тесты.",
+        "pt": "Simplificação dos logs antigos, remoção da dependência chalk e dos logs MQTT não controlados, manutenção do diagnóstico de mapas e novos testes de regressão.",
+        "nl": "Verouderde logging vereenvoudigd, chalk-afhankelijkheid en ongecontroleerde MQTT-uitvoer verwijderd, uitgebreide kaartdiagnostiek behouden en regressietests toegevoegd.",
+        "fr": "Simplification des anciens journaux, suppression de la dépendance chalk et des sorties MQTT non contrôlées, maintien du diagnostic cartographique et ajout de tests de régression.",
+        "it": "Semplificazione dei log precedenti, rimozione della dipendenza chalk e dei log MQTT non controllati, mantenimento della diagnostica delle mappe e aggiunta di test di regressione.",
+        "es": "Simplificación de los registros antiguos, eliminación de la dependencia chalk y de los registros MQTT no controlados, conservación del diagnóstico de mapas y nuevas pruebas de regresión.",
+        "pl": "Uproszczono starsze logowanie, usunięto zależność chalk i niekontrolowane logowanie MQTT, zachowano diagnostykę map i dodano testy regresji.",
+        "uk": "Спрощено застаріле журналювання, видалено залежність chalk і неконтрольоване виведення даних MQTT, збережено діагностику карт і додано регресійні тести.",
+        "zh-cn": "简化旧版日志记录，移除 chalk 运行时依赖和不受控制的 MQTT 原始数据日志，保留扩展地图诊断并添加回归测试。"
+      },
       "0.10.126": {
         "en": "Remove unused native canvas rendering. Preserve SVG maps and room geometry. Add automated vendor checksum verification.",
         "de": "Nicht benötigte native Canvas-Bildverarbeitung entfernt. SVG-Karten und Raumgeometrie bleiben erhalten. Automatische Prüfung der Vendor-Prüfsummen ergänzt.",
@@ -139,19 +152,6 @@
         "pl": "Dodaj wielojęzyczne nazwy, aby uzyskać dodatkowe czyszczenie i automatyczne opróżnianie stanów telemetrii.\nDodaj 11-językowe tłumaczenia dla telemetrii systemu Ecovacs.\nZachowaj nazwy poszczególnych pięter we wszystkich 11 językach ioBroker.",
         "uk": "Додайте багатомовні імена для додаткового очищення та автоматичного спорожнення станів телеметрії.\nДодайте 11-мовні переклади для телеметрії системи Ecovacs.\nЗберігайте окремі назви поверхів у всіх 11 мовах IObroker.",
         "zh-cn": "为额外的清理和自动清空遥测状态添加多语言名称。\n为 Ecovacs 系统遥测添加了 11 种语言的翻译。\n保留所有 11 种 IOBroker 语言的各个楼层名称。"
-      },
-      "0.10.120": {
-        "en": "Add object name translations for all 11 supported ioBroker languages.\nTranslate 185 object labels, including authentication and connection states.\nAdd regression tests for multilingual object names and translation completeness.",
-        "de": "Fügt Objektnamen für alle 11 unterstützten ioBroker-Sprachen hinzu.\nÜbersetzen Sie 185 Objektnamen mit Authentifizierung und Verbindungsstatus.\nFügen Sie Regressionstests für Objektnamen und Vollständigkeit hinzu.",
-        "ru": "Добавьте переводы имен объектов для всех 11 поддерживаемых языков IOBroker.\nПереведите 185 меток объектов, включая состояния аутентификации и соединения.\nДобавьте регрессионные тесты на многоязычные имена объектов и полноту перевода.",
-        "pt": "Traduza nomes de objetos nos 11 idiomas suportados pelo IOBroker.\nTraduza 185 rótulos de objetos, incluindo autenticação e conexão.\nAdicione testes de regressão para nomes de objetos multilíngues e tradução.",
-        "nl": "Voeg vertalingen van objectnamen toe voor alle 11 ondersteunde IOBroker-talen.\nVertaal 185 objectlabels, inclusief authenticatie- en verbindingsstatussen.\nVoeg regressietests toe voor meertalige objectnamen en de volledigheid van de vertaling.",
-        "fr": "Traduisez les noms des objets dans les 11 langues prises en charge par IOBroker.\nTraduisez 185 étiquettes d'objets, y compris les états d'authentification et de connexion.\nAjoutez des tests de régression pour les noms d'objets multilingues et la traduction complète.",
-        "it": "Traduci i nomi degli oggetti per tutte le 11 lingue supportate da IObroker.\nTraduca 185 etichette oggetto, inclusi stati di autenticazione e connessione.\nAggiunga test di regressione per nomi di oggetti multilingue e traduzione completa.",
-        "es": "Añada traducciones de nombres de objetos a los 11 idiomas de IOBroker compatibles.\nTraduzca 185 etiquetas de objetos, incluidos los estados de autenticación y conexión.\nAñada pruebas de regresión para ver nombres de objetos multilingües e integridad de la traducción",
-        "pl": "Dodaj tłumaczenia nazw obiektów dla wszystkich 11 obsługiwanych języków ioBroker.\nPrzetłumacz 185 etykiet obiektów, w tym uwierzytelnianie i stany połączenia.\nDodaj testy regresji dla wielojęzycznych nazw obiektów i kompletności tłumaczenia.",
-        "uk": "Додайте переклади назв об'єктів для всіх 11 підтримуваних мов IObroker.\nПерекласти 185 міток об'єктів, включаючи автентифікацію та стани підключення.\nДодайте регресійні тести для багатомовних назв об'єктів та повноти перекладу.",
-        "zh-cn": "为所有 11 种支持的 IOBroker 语言添加对象名称翻译。\n翻译 185 个对象标签，包括身份验证和连接状态。\n为多语言对象名称和翻译完整性添加回归测试。"
       }
     },
     "licenseInformation": {

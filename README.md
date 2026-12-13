@@ -84,6 +84,20 @@ Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVEL
 
 ## Changelog
 
+### 0.10.127 (2026-12-13)
+
+- Remove legacy NODE_ENV-dependent vendor debug logging.
+- Remove uncontrolled MQTT JSON payload logging.
+- Preserve legacy logging interfaces without colored output.
+- Remove chalk as a direct runtime dependency.
+- Preserve configurable extended map diagnostics and environment fallback compatibility.
+- Update three vendor source checksums.
+- Add four automated logging and MQTT regression tests.
+- Validate runtime dependencies without development packages.
+- Validate robot controls, maps, rooms, positions and Device Manager on DEEBOT 900 Series and T30 OMNI.
+- Verify extended map diagnostics on both robots.
+- Pass all 142 automated tests.
+
 ### 0.10.126 (2026-12-13)
 
 - Remove the previously disabled native canvas raster renderer.

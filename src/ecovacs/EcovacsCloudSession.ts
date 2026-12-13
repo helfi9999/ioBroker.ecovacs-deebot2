@@ -625,6 +625,9 @@ export class VacBotTransport implements RobotTransport {
     private readonly timers: TimerService,
     mapDiagnosticsEnabled = false,
   ) {
+    // The adapter runs in daemon mode with compact mode disabled.
+    // Prefer instance configuration; retain the read-only environment
+    // fallback for backward compatibility with version 0.10.124.
     this.mapDiagnosticsEnabled =
       mapDiagnosticsEnabled === true ||
       process.env.ECOVACS_MAP_DIAGNOSTICS === "1";

@@ -145,7 +145,6 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
      * @returns {Promise<void>}
      */
     async handleMessagePayload(command, payload) {
-        tools.logEvent(command, payload);
         let abbreviatedCommand = command.replace(/^_+|_+$/g, '');
         const commandPrefix = this.getCommandPrefix(abbreviatedCommand);
         abbreviatedCommand = abbreviatedCommand.substring(commandPrefix.length);

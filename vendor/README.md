@@ -65,3 +65,17 @@ was removed from mapInfo.js and mapTemplate.js.
 
 Automated regression tests and hardware validation are required
 before releasing these changes.
+
+## Legacy logging cleanup
+
+On 2026-12-13, the legacy vendor logging was simplified.
+
+- Removed NODE_ENV-dependent development logging.
+- Retained legacy logging interfaces for compatibility.
+- Disabled uncontrolled MQTT JSON payload logging.
+- Retained regular logging functions without colored output.
+- Removed the direct chalk dependency.
+- MQTT message processing remains unchanged.
+- Original upstream SHA-256 values remain unchanged.
+- Updated distributed SHA-256 values for the modified files.
+- Added automated logging and MQTT regression tests.

@@ -1,6 +1,6 @@
 {
   "name": "iobroker.ecovacs-deebot2",
-  "version": "0.10.126",
+  "version": "0.10.127",
   "description": "Multi-robot Ecovacs adapter for ioBroker",
   "main": "build/src/main.js",
   "type": "commonjs",
@@ -36,7 +36,6 @@
     "@iobroker/dm-utils": "3.2.2",
     "@xmldom/xmldom": "^0.9.12",
     "axios": "^1.21.1",
-    "chalk": "^4.1.2",
     "debug": "^4.4.3",
     "ltx": "^3.1.2",
     "lzma": "^2.3.2",

@@ -1,7 +1,6 @@
 'use strict';
 
 const deebotModels = require('./models');
-const chalk = require('chalk');
 
 function formatString(string) {
     if (arguments.length === 0) {
@@ -274,139 +273,43 @@ function paramsToQueryList(params) {
     return query.join('&');
 }
 
-function verbose(message) {
-    if ((process.env.NODE_ENV === 'development') || (process.env.NODE_ENV === 'dev')) {
-        if (message !== '') {
-            return true;
-        }
-    }
-    return false;
-}
-
-function envLogHeader(message) {
-    if (verbose(message)) {
-        console.log(chalk.bgRgb(255, 233, 0).blue(' function ') + ' ' + chalk.rgb(255, 233, 0)(message));
-    }
-}
-
-function envLogCommand(message) {
-    if (verbose(message)) {
-        console.log(chalk.bgRgb(255, 233, 0).blue(' command ') + ' ' + chalk.rgb(255, 233, 0)(message));
-    }
-}
-
-function envLogMqtt(message) {
-    if (verbose(message)) {
-        console.log(chalk.bgRgb(255, 233, 0).black(' MQTT ') + ' ' + message);
-    }
-}
-
-function envLogFwBuryPoint(message) {
-    if (verbose(message)) {
-        if (typeof message === 'object') {
-            console.log(chalk.bgMagenta.white(' FwBuryPoint '));
-            console.log(message);
-        } else if (message !== '') {
-            console.log(chalk.bgMagenta.white(' FwBuryPoint ') + ' ' + chalk.white(message));
-        }
-    }
-}
-
-function envLogResult(name, message) {
-    if (verbose(message)) {
-        console.log(chalk.bgGreen.white(' result ') + ' ' + chalk.bgYellow.black(name) + ' ' + message);
-    }
-}
-
-function envLogSuccess(message) {
-    if (verbose(message)) {
-        console.log(chalk.bgGreen.white(' success ') + ' ' + chalk.green(message));
-    }
-}
-
-function envLogNotice(message) {
-    if (verbose(message)) {
-        console.log(chalk.bgRgb(255, 233, 0).black(' notice ') + ' ' + chalk.italic(message));
-    }
-}
-
-function envLogPayload(message) {
-    if (verbose(message)) {
-        if (typeof message === 'object') {
-            console.log(chalk.bgGreen.white(' payload '));
-            console.log(message);
-        } else if (message !== '') {
-            console.log(chalk.bgGreen.white(' payload ') + ' ' + chalk.green(message));
-        }
-    }
-}
-
-function envLogInfo(message) {
-    if (verbose(message)) {
-        logInfo(message);
-    }
-}
-
-function envLogWarn(message) {
-    if (verbose(message)) {
-        logWarn(message);
-    }
-}
-
-function envLogError(message) {
-    if (verbose(message)) {
-        logError(message);
-    }
-}
-
-function envLogRaw(message) {
-    if (verbose(message)) {
-        console.log(message);
-    }
-}
+// Legacy development logging is disabled in the ioBroker adapter.
+// Keep these interfaces for compatibility with the included protocol code.
+function envLog() {}
+function envLogHeader() {}
+function envLogCommand() {}
+function envLogMqtt() {}
+function envLogFwBuryPoint() {}
+function envLogResult() {}
+function envLogSuccess() {}
+function envLogNotice() {}
+function envLogPayload() {}
+function envLogInfo() {}
+function envLogWarn() {}
+function envLogError() {}
+function envLogRaw() {}
 
 function logEvent(event, value) {
-    if (typeof value === 'object') {
-        console.log(chalk.bgGreen.white(' event ') + ' ' + chalk.green(event));
-        console.log(value);
-    } else {
-        console.log(chalk.bgGreen.white(' event ') + ' ' + chalk.green(event) + ' ' + value);
-    }
+    console.log('event', event, value);
 }
 
 function logInfo(message) {
-    if (typeof message === 'object') {
-        console.log(chalk.bgWhite.black(' object '));
-        console.log(message);
-    } else if (message !== '') {
-        console.log(chalk.bgWhite.black(' info ') + ' ' + message);
+    if (message !== '') {
+        console.log('info', message);
     }
 }
 
 function logWarn(message) {
     if (message !== '') {
-        console.log(chalk.bgRgb(255, 164, 0).white(' warn ') + ' ' + chalk.rgb(255, 164, 0)(message));
+        console.log('warn', message);
     }
 }
 
 function logError(message) {
     if (message !== '') {
-        console.log(chalk.bgRed.white(' error ') + ' ' + chalk.red(message));
+        console.log('error', message);
     }
 }
-
-/**
- * Prints to `stdout` only in development mode (`dev` or `development`)
- */
-let envLog = function () {
-    if ((process.env.NODE_ENV === 'development') || (process.env.NODE_ENV === 'dev')) {
-        if (arguments) {
-            console.log.apply(this, arguments);
-        } else {
-            console.log(this);
-        }
-    }
-};
 
 module.exports.areaValuesAreValidForFreeCleanCmd = areaValuesAreValidForFreeCleanCmd;
 module.exports.convertAreaValuesForFreeCleanCmd = convertAreaValuesForFreeCleanCmd;

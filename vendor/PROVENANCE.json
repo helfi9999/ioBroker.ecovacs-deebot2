@@ -50,7 +50,7 @@
     {
       "file": "ecovacs-deebot/library/950type/ecovacsMQTT_JSON.js",
       "upstreamSha256": "e3e982f90b19a5d80676f8193e3b643de5bfe2ba9665d8fcb2ea84b253f73dba",
-      "distributedSha256": "5f9ee4da72f810d199d3e3e51a851ecdbb56e2c1d10d39778fa174922d8a08a1",
+      "distributedSha256": "0fc6cca513be7110ea993fcebe368a24c1163522d283f7e01eb23304f1e46a28",
       "changed": true
     },
     {
@@ -158,7 +158,7 @@
     {
       "file": "ecovacs-deebot/library/tools.js",
       "upstreamSha256": "97e31912385b8f715b2c555e56fa126815512b19c905d24cf0264081dc6a11d0",
-      "distributedSha256": "124d90ad2b58724403ff7cf18ea449b1d20ed977bfefb0a61a4dab93fcedd1cf",
+      "distributedSha256": "ec3aec9ef2573833ee1e0e49281510d1547c35f9e058ea7d48db8fd3eb5c0fca",
       "changed": true
     },
     {
@@ -170,7 +170,7 @@
     {
       "file": "ecovacs-deebot/package.json",
       "upstreamSha256": "425f966bd2a5221363f900930ef2bcaa1bf5e6d354c932ffd16b9caf72f2ad27",
-      "distributedSha256": "33e90f46c08bbeba63ed6b507ce6d97fa9048d32034c2dde887f1e7893df9c82",
+      "distributedSha256": "5c437da3fce30c58bd43758809a707a0d645345bbaee46a11fd4b573d7d664c2",
       "changed": true
     },
     {
