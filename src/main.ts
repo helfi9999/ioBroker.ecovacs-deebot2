@@ -22,6 +22,7 @@ import {
 } from "./ecovacs/EcovacsCloudSession";
 import type { Room } from "./domain/types";
 import { EventBus } from "./events/EventBus";
+import { EcovacsDeviceManagement } from "./ioBroker/EcovacsDeviceManagement";
 import { localizedObjectName } from "./ioBroker/objectNameTranslations";
 import { StateProjector, toDeviceObjectId } from "./ioBroker/StateProjector";
 import { MapManager } from "./map/MapManager";
@@ -53,12 +54,15 @@ interface AdapterConfig {
 
 class EcovacsDeebot2 extends utils.Adapter {
   declare config: AdapterConfig;
+  private shuttingDown = false;
   private readonly events = new EventBus();
   private readonly session = new SessionManager(
     new EcovacsCloudSessionFactory((message) => this.log.warn(message), {
-      setTimeout: (callback, delay) => this.setTimeout(callback, delay),
+      setTimeout: (callback, delay) =>
+        this.shuttingDown ? undefined : this.setTimeout(callback, delay),
       clearTimeout: (timer) => this.clearTimeout(timer),
-      setInterval: (callback, delay) => this.setInterval(callback, delay),
+      setInterval: (callback, delay) =>
+        this.shuttingDown ? undefined : this.setInterval(callback, delay),
       clearInterval: (timer) => this.clearInterval(timer),
     }),
     {
@@ -109,6 +113,12 @@ class EcovacsDeebot2 extends utils.Adapter {
 
   constructor(options: Partial<utils.AdapterOptions> = {}) {
     super({ ...options, name: "ecovacs-deebot2" });
+    new EcovacsDeviceManagement(
+      this,
+      () => this.devices,
+      () => this.projector,
+    );
+
     this.on("ready", () => void this.onReady());
     this.on(
       "stateChange",
@@ -197,6 +207,9 @@ class EcovacsDeebot2 extends utils.Adapter {
       }
       const interval =
         Math.max(15, Number(this.config.pollIntervalSeconds) || 60) * 1000;
+      if (this.shuttingDown) {
+        return;
+      }
       this.refreshTimer = this.setInterval(
         () => void this.refreshDevices(),
         interval,
@@ -441,6 +454,9 @@ class EcovacsDeebot2 extends utils.Adapter {
     mapId: string,
     rooms: Room[],
   ): void {
+    if (this.shuttingDown) {
+      return;
+    }
     const robotName =
       this.devices?.all().find((device) => device.id === robotId)?.name ??
       robotId;
@@ -504,6 +520,7 @@ class EcovacsDeebot2 extends utils.Adapter {
   }
 
   private async onUnload(callback: () => void): Promise<void> {
+    this.shuttingDown = true;
     try {
       if (this.refreshTimer) {
         this.clearInterval(this.refreshTimer);

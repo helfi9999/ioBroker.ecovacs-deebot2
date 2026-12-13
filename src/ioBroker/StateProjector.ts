@@ -4420,6 +4420,16 @@ export class StateProjector {
     return id;
   }
 
+  /**
+   * Returns the allocated ioBroker object ID for a managed robot.
+   *
+   * @param robotId - Unique robot identifier.
+   * @returns Allocated object ID, or undefined if not available.
+   */
+  getRobotObjectId(robotId: string): string | undefined {
+    return this.robotObjectIds.get(robotId);
+  }
+
   private requireObjectId(robotId: string): string {
     const id = this.robotObjectIds.get(robotId);
     if (!id) {
