@@ -645,7 +645,9 @@ export class VacBotTransport implements RobotTransport {
     this.listen("MapDataObject", (value) => {
       this.logMapDiagnostic("MapDataObject", value);
       this.maps = value ?? [];
-      this.clearMapRetries();
+      if (Array.isArray(this.maps) && this.maps.length > 0) {
+        this.clearMapRetries();
+      }
       this.emitMap();
     });
     this.listen("CurrentMapMID", (value) => {
@@ -1784,9 +1786,74 @@ export class VacBotTransport implements RobotTransport {
       }
     }
 
+    let geometry = "";
+    if (event === "MapDataObject" && Array.isArray(value)) {
+      let rooms = 0;
+      let polygons = 0;
+      let points = 0;
+
+      for (const mapValue of value) {
+        if (
+          typeof mapValue !== "object" ||
+          mapValue === null ||
+          !("mapSpotAreas" in mapValue)
+        ) {
+          continue;
+        }
+
+        const areas = mapValue.mapSpotAreas;
+        if (!Array.isArray(areas)) {
+          continue;
+        }
+
+        for (const area of areas) {
+          if (typeof area !== "object" || area === null) {
+            continue;
+          }
+
+          rooms++;
+
+          const boundaries =
+            "mapSpotAreaBoundaries" in area
+              ? area.mapSpotAreaBoundaries
+              : undefined;
+
+          let validPoints = 0;
+          if (typeof boundaries === "string") {
+            validPoints = boundaries.split(";").filter((pair) => {
+              const parts = pair.split(",");
+              return (
+                parts.length === 2 &&
+                parts.every(
+                  (part) => part.trim() !== "" && Number.isFinite(Number(part)),
+                )
+              );
+            }).length;
+          } else if (Array.isArray(boundaries)) {
+            validPoints = boundaries.filter(
+              (point) =>
+                typeof point === "object" &&
+                point !== null &&
+                "x" in point &&
+                "y" in point &&
+                Number.isFinite(Number(point.x)) &&
+                Number.isFinite(Number(point.y)),
+            ).length;
+          }
+
+          points += validPoints;
+          if (validPoints >= 3) {
+            polygons++;
+          }
+        }
+      }
+
+      geometry = ` rooms=${rooms} polygons=${polygons} points=${points}`;
+    }
+
     this.warn(
       `[map-diagnostic] event=${event} maps=${count} ` +
-        `pending=${queue.length} types=${types}`,
+        `pending=${queue.length} types=${types}${geometry}`,
     );
   }
 
