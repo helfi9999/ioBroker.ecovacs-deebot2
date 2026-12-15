@@ -465,6 +465,12 @@ class GetWaterInfo extends VacBotCommand {
  * (and the 'Scrubbing Pattern' for a few models)
  * @extends VacBotCommand
  */
+class SetCustomWaterAmount extends VacBotCommand {
+    constructor(amount) {
+        super('setWaterInfo', {'customAmount': amount});
+    }
+}
+
 class SetWaterLevel extends VacBotCommand {
     constructor(level, sweepType = 0) {
         // 'Water Flow Level'
@@ -2193,6 +2199,7 @@ module.exports.SetVoiceAssistantState = SetVoiceAssistantState;
 module.exports.SetVolume = SetVolume;
 module.exports.SetWashInfo = SetWashInfo;
 module.exports.SetWashInterval = SetWashInterval;
+module.exports.SetCustomWaterAmount = SetCustomWaterAmount;
 module.exports.SetWaterLevel = SetWaterLevel;
 module.exports.SetWorkMode = SetWorkMode;
 module.exports.SpotArea = SpotArea;

@@ -38,8 +38,8 @@
     {
       "file": "ecovacs-deebot/library/950type/command.js",
       "upstreamSha256": "ff971b0fabe2ed25a03e32ecfbaa400c5fa3c4d40d7833d4bef0c8d612c1aa36",
-      "distributedSha256": "ff971b0fabe2ed25a03e32ecfbaa400c5fa3c4d40d7833d4bef0c8d612c1aa36",
-      "changed": false
+      "distributedSha256": "4df9e5d1b99c78af98d7893240ec7ee29d3726e0331abe7b7b97be6be48320f0",
+      "changed": true
     },
     {
       "file": "ecovacs-deebot/library/950type/dictionary.js",
@@ -50,20 +50,20 @@
     {
       "file": "ecovacs-deebot/library/950type/ecovacsMQTT_JSON.js",
       "upstreamSha256": "e3e982f90b19a5d80676f8193e3b643de5bfe2ba9665d8fcb2ea84b253f73dba",
-      "distributedSha256": "0fc6cca513be7110ea993fcebe368a24c1163522d283f7e01eb23304f1e46a28",
+      "distributedSha256": "3b047e0d1e63bdc33a41f5294dd0b693ed28227f43cfb77a7ef6976423114bb8",
       "changed": true
     },
     {
       "file": "ecovacs-deebot/library/950type/vacBot.js",
       "upstreamSha256": "d32189e1c053407dda251781a448f489f90b8099a1164480958204a4a41d633e",
-      "distributedSha256": "f1888aa50884c57449f3410383a7daebe9bb6371ff5e5cda05bc8a3b75cbfe5f",
+      "distributedSha256": "bede4ed7a6167f216d609da40aefe8c9bdc4de448f75944baa901c21c6949e0e",
       "changed": true
     },
     {
       "file": "ecovacs-deebot/library/950type_v2/vacBot.js",
       "upstreamSha256": "cb0def23eb3782606755d7d3e27614203411f9c6fd9954a8a30f53adc2fd3112",
-      "distributedSha256": "cb0def23eb3782606755d7d3e27614203411f9c6fd9954a8a30f53adc2fd3112",
-      "changed": false
+      "distributedSha256": "74bc5673bd06d66a42295138a348968d80a00300e14f2255acda8d4888ae9844",
+      "changed": true
     },
     {
       "file": "ecovacs-deebot/library/constants.js",
@@ -104,7 +104,7 @@
     {
       "file": "ecovacs-deebot/library/mapInfo.js",
       "upstreamSha256": "5ef14a4d76149c1757f526fde7ecf240f9009e1a1d7efb0fecfdc1c82c59dab3",
-      "distributedSha256": "5c471ce290e2dbb7c9c0ac6ef9900316c43df246def5544fff08f7c687006237",
+      "distributedSha256": "2826c11cfd1813f095e36310c2273080fe03d02dcb5b02b78e74fd4977b881b5",
       "changed": true
     },
     {
@@ -164,7 +164,7 @@
     {
       "file": "ecovacs-deebot/library/vacBot.js",
       "upstreamSha256": "88b791a7fa41506d3997180b0f1ad59940154c0d6f284c445aad31236a0d92d1",
-      "distributedSha256": "3218acc86ffae8c2465ddc550d8a04619f7178f2c3f1af3a33dc168b56124f44",
+      "distributedSha256": "b177570875e39013acf4138f8f44f61347f4d58c53e096be97c0cece19d29483",
       "changed": true
     },
     {

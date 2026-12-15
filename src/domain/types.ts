@@ -34,7 +34,7 @@ export type RobotCommand =
   | { type: "setSetting"; setting: RobotSettingName; value: number };
 
 export type RobotSettingName =
-  "cleanSpeed" | "waterLevel" | "cleanCount" | "moppingMode" | "cleaningMode";
+  "cleanSpeed" | "waterLevel" | "cleanCount" | "moppingMode" | "cleaningMode" | "customWaterAmount";
 export type RobotCapabilities = Record<RobotSettingName, boolean> & {
   customArea: boolean;
 };

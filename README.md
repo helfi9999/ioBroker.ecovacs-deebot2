@@ -84,6 +84,26 @@ Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVEL
 
 ## Changelog
 
+### 0.10.128-beta.1 (2026-12-15)
+
+- Experimental T80 OMNI compatibility improvements for issue #13.
+- Extend experimental V2 map support to X9 PRO OMNI.
+- Preserve existing X9 control commands and water settings.
+- Add V2 room-list requests for known T80 device classes.
+- Improve map and room identifier handling.
+- Validate room lists and preserve valid room metadata.
+- Handle concurrent, duplicate and incomplete map responses.
+- Add a timeout for missing T80 room-detail responses.
+- Improve room geometry and cleaning preference validation.
+- Use V2 pause, stop and resume commands for T80 devices.
+- Add a separate customWaterAmount cleaning setting.
+- Preserve classic waterLevel behavior for existing devices.
+- Update vendor documentation and source checksums.
+- Add 67 automated regression tests covering T80 and X9.
+- Pass all 209 automated tests.
+- T80 hardware compatibility remains to be verified.
+
+
 ### 0.10.127 (2026-12-13)
 
 - Remove legacy NODE_ENV-dependent vendor debug logging.

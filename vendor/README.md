@@ -79,3 +79,43 @@ On 2026-12-13, the legacy vendor logging was simplified.
 - Original upstream SHA-256 values remain unchanged.
 - Updated distributed SHA-256 values for the modified files.
 - Added automated logging and MQTT regression tests.
+
+
+## T80 OMNI protocol compatibility
+
+Local protocol changes prepared on 2026-12-14:
+
+- Use GetMapSet_V2 for room lists on T80 device classes
+  02qwum, 9eamof and k8qkc7.
+- Validate room identifiers and V2 room-list responses.
+- Reject malformed room lists without replacing valid room data.
+- Handle concurrent and repeated V2 responses.
+- Preserve room names, room types and cleaning preferences when
+  subsequent room-detail responses omit these fields.
+- Normalize identifier comparisons in map lookups and queues.
+- Preserve valid cleaning preferences when individual values are missing.
+- Add a ten-second timeout for missing T80 room-detail responses.
+- Use clean_V2 for T80 pause, stop and resume commands.
+- Support customAmount in T80 water information reports and commands.
+- Retain the existing waterLevel command for compatibility.
+- Reject invalid custom water amounts using a provisional range of 0-50.
+- Preserve original upstream SHA-256 values.
+- Update distributed SHA-256 values in PROVENANCE.json.
+- Add automated protocol and regression tests.
+
+The new command variants, room-detail timeout and custom water amount
+range require hardware validation. Automated tests do not establish
+full T80 firmware compatibility.
+
+No new upstream release or hardware compatibility guarantee is implied.
+
+## X9 PRO OMNI map compatibility
+
+Extend the experimental V2 room-list workflow to device classes
+ilt3k8 and lwmdoj, which inherit V2 support from the DEEBOT X2.
+
+Apply room metadata preservation, cleaning preference validation
+and room-detail timeouts to these X9 devices.
+
+Existing X9 control commands and water settings remain unchanged.
+Hardware compatibility must be confirmed by the X9 tester.

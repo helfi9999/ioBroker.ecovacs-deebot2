@@ -116,6 +116,7 @@ export class Robot {
         capabilities: this.transport.capabilities?.() ?? {
           cleanSpeed: false,
           waterLevel: false,
+          customWaterAmount: false,
           cleanCount: false,
           moppingMode: false,
           cleaningMode: false,

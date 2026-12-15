@@ -701,6 +701,16 @@ export class VacBotTransport implements RobotTransport {
       }
       this.emitSetting("waterLevel", value);
     });
+    this.listen("CustomWaterAmount", (value) => {
+      if (
+        typeof value === "number" &&
+        Number.isSafeInteger(value) &&
+        value >= 0 &&
+        value <= 50
+      ) {
+        this.emitSetting("customWaterAmount", value);
+      }
+    });
     this.listen("CleanCount", (value) => this.emitSetting("cleanCount", value));
     this.listen("SweepMode", (value) => this.emitSetting("moppingMode", value));
     this.listen("WorkMode", (value) => this.emitSetting("cleaningMode", value));
@@ -1438,6 +1448,7 @@ export class VacBotTransport implements RobotTransport {
         (this.vacbot.hasVacuumPowerAdjustment?.() ?? true) ||
         this.detectedCapabilities.has("cleanSpeed"),
       waterLevel: mopping || this.detectedCapabilities.has("waterLevel"),
+      customWaterAmount: this.detectedCapabilities.has("customWaterAmount"),
       cleanCount:
         (this.vacbot.is950type?.() ?? false) ||
         this.detectedCapabilities.has("cleanCount"),
@@ -1575,6 +1586,11 @@ export class VacBotTransport implements RobotTransport {
     } else if (setting === "waterLevel") {
       this.waterLevel = value;
       this.vacbot.run("SetWaterLevel", value);
+    } else if (setting === "customWaterAmount") {
+      if (!Number.isSafeInteger(value) || value < 0 || value > 50) {
+        throw new Error("customWaterAmount must be an integer from 0 to 50");
+      }
+      this.vacbot.run("SetCustomWaterAmount", value);
     } else if (setting === "moppingMode") {
       this.vacbot.run("SetSweepMode", value);
     } else {

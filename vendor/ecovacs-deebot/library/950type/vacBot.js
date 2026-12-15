@@ -427,7 +427,21 @@ class VacBot_950type extends VacBot {
      * @param {Object} payload
      */
     handleWaterInfo(payload) {
-        this.waterLevel = payload['amount'];
+        const isT80 = ['02qwum', '9eamof', 'k8qkc7'].includes(this.deviceClass);
+        if (!isT80 || payload.amount !== undefined) {
+            this.waterLevel = payload['amount'];
+        }
+
+        if (isT80 &&
+            (typeof payload.customAmount === 'number' ||
+                typeof payload.customAmount === 'string') &&
+            String(payload.customAmount).trim() !== '') {
+            const amount = Number(payload.customAmount);
+            if (Number.isSafeInteger(amount) && amount >= 0 && amount <= 50) {
+                this.customWaterAmount = amount;
+                this.ecovacs.emit('CustomWaterAmount', amount);
+            }
+        }
         this.waterboxInfo = payload['enable'];
         if (payload.hasOwnProperty('type')) {
             // 1 = Regular
@@ -1016,13 +1030,73 @@ class VacBot_950type extends VacBot {
                 customName
             );
             // Cleaning preference
-            if (payload.hasOwnProperty('cleanset') && (payload['cleanset'] !== '')) {
+            if (['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj'].includes(this.deviceClass)) {
+                if (typeof payload.cleanset === 'string') {
+                    const values = payload.cleanset.split(',');
+
+                    const optionalNumber = value =>
+                        typeof value === 'string' &&
+                        value.trim() !== '' &&
+                        Number.isSafeInteger(Number(value)) &&
+                        Number(value) >= 0
+                            ? Number(value)
+                            : undefined;
+
+                    if (values.length === 3) {
+                        const cleanCount = optionalNumber(values[0]);
+                        const cleanSpeed = optionalNumber(values[1]);
+                        const waterLevel = optionalNumber(values[2]);
+                        const cleanSet = {};
+
+                        if (cleanCount !== undefined) {
+                            cleanSet.cleanCount = cleanCount;
+                        }
+
+                        if (cleanSpeed !== undefined) {
+                            const speed = dictionary.CLEAN_SPEED_FROM_ECOVACS[cleanSpeed];
+                            if (Number.isFinite(speed)) {
+                                cleanSet.cleanSpeed = speed;
+                            }
+                        }
+
+                        if (waterLevel !== undefined) {
+                            cleanSet.waterLevel = waterLevel;
+                        }
+
+                        mapSpotAreaInfo.mapSpotAreaCleanSet = cleanSet;
+                    }
+                }
+            } else if (payload.hasOwnProperty('cleanset') &&
+                (payload['cleanset'] !== '')) {
                 mapSpotAreaInfo.setCleanSet(payload['cleanset']);
             }
             // Cleaning sequence
             if (payload.hasOwnProperty('index')) {
                 mapSpotAreaInfo.setSequenceNumber(payload['index']);
             }
+            // Preserve explicit field information for T80 and X9 room updates.
+            if (['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj'].includes(this.deviceClass)) {
+                mapSpotAreaInfo.receivedRoomFields = {
+                    mapSpotAreaName:
+                        typeof payload.name === 'string' &&
+                        payload.name.trim() !== '',
+                    mapSpotAreaSubType:
+                        map.mapIdentifiersEqual(payload.subtype, payload.subtype),
+                    mapSpotAreaConnections:
+                        typeof payload.connections === 'string',
+                    mapSpotAreaBoundaries:
+                        mapSpotAreaBoundaries != null &&
+                        mapSpotAreaBoundaries !== '',
+                    mapSpotAreaSequenceNumber:
+                        payload.index != null &&
+                        String(payload.index).trim() !== '' &&
+                        (typeof payload.index === 'number' ||
+                            typeof payload.index === 'string') &&
+                        Number.isSafeInteger(Number(payload.index)) &&
+                        Number(payload.index) >= 0
+                };
+            }
+
             if (typeof this.mapSpotAreaInfos[mapID] === 'undefined') {
                 this.mapSpotAreaInfos[mapID] = []; //initialize array for mapSpotAreaInfos if not existing
             }
@@ -1052,42 +1126,83 @@ class VacBot_950type extends VacBot {
      * @param {Object} payload
      */
     async handleMapSet_V2(payload) {
+        // Never reuse room data from a previous response.
+        this.mapSet_V2 = null;
+        if (!payload || typeof payload !== 'object') {
+            return null;
+        }
         let subsets = payload['subsets'];
         if (typeof subsets === 'string') {
-            subsets = JSON.parse(await mapTemplate.mapPieceToIntArray(subsets));
+            try {
+                subsets = JSON.parse(
+                    await mapTemplate.mapPieceToIntArray(subsets)
+                );
+            } catch (error) {
+                this.mapSet_V2 = null;
+                return null;
+            }
         }
         if ((subsets !== undefined) && Array.isArray(subsets)) {
             const type = payload['type'];
             let subsetData = [];
             subsets.forEach((subset) => {
+                if (!Array.isArray(subset) ||
+                    !map.mapIdentifiersEqual(subset[0], subset[0])) {
+                    return null;
+                }
                 const mssid = subset[0];
                 const name = subset[1];
                 const subtype = subset[2];
                 const areaConnections = subset[3];
                 const index = subset[4];
-                const spotPosition = subset[5] + ',' + subset[6];
-                const cleanCount = subset[7].split('-')[0];
-                const cleanSpeed = subset[7].split('-')[1];
-                const waterLevel = subset[7].split('-')[2];
+                const spotPosition =
+                    subset[5] != null && subset[6] != null &&
+                    String(subset[5]).trim() !== '' &&
+                    String(subset[6]).trim() !== '' &&
+                    Number.isFinite(Number(subset[5])) &&
+                    Number.isFinite(Number(subset[6]))
+                        ? subset[5] + ',' + subset[6]
+                        : undefined;
+                const cleanSet = typeof subset[7] === 'string'
+                    ? subset[7].split('-')
+                    : [];
+                const optionalNumber = value =>
+                    value != null && String(value).trim() !== '' &&
+                    Number.isFinite(Number(value))
+                        ? Number(value)
+                        : undefined;
+                const cleanCount = optionalNumber(cleanSet[0]);
+                const cleanSpeed = optionalNumber(cleanSet[1]);
+                const waterLevel = optionalNumber(cleanSet[2]);
                 const singleSubsetData = {
                     'index': index,
                     'mssid': mssid,
                     'name': name,
                     'subtype': subtype,
                     'type': type,
-                    'areaConnections': areaConnections.replace(/-/g, ','),
-                    'cleanCount': Number(cleanCount),
+                    'areaConnections': areaConnections == null
+                        ? undefined
+                        : String(areaConnections).replace(/-/g, ','),
+                    'cleanCount': cleanCount,
                     'cleanSpeed': dictionary.CLEAN_SPEED_FROM_ECOVACS[cleanSpeed],
-                    'waterLevel': Number(waterLevel),
+                    'waterLevel': waterLevel,
                     'spotPosition': spotPosition
                 };
                 subsetData.push(singleSubsetData);
             });
-            this.mapSet_V2 = {
+            // Reject incomplete lists to avoid losing existing rooms.
+            if (subsetData.length !== subsets.length) {
+                return null;
+            }
+
+            const mapSet = {
                 'mid': payload['mid'],
                 'subsets': subsetData
             };
+            this.mapSet_V2 = mapSet;
+            return mapSet;
         }
+        return null;
     }
 
     /**

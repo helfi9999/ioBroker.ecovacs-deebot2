@@ -301,7 +301,7 @@ class VacBot {
             }
         }
         this.mapDataObjectQueue = this.mapDataObjectQueue.filter(item => {
-            return !((item.mapID === mapID) && (item.type === 'GetSpotAreas'));
+            return !((map.mapIdentifiersEqual(item.mapID, mapID)) && (item.type === 'GetSpotAreas'));
         });
 
         this.run('GetVirtualBoundaries', mapID);
@@ -309,6 +309,41 @@ class VacBot {
             'type': 'GetVirtualBoundaries',
             'mapID': mapID
         });
+        // T80 and X9 room metadata can be used even if optional detail replies are missing.
+        if (this.timerService &&
+            ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj'].includes(this.deviceClass)) {
+            const pendingDetails = new Set(
+                this.mapDataObjectQueue.filter(item =>
+                    item.type === 'GetSpotAreaInfo' &&
+                    map.mapIdentifiersEqual(item.mapID, mapID)
+                )
+            );
+
+            if (pendingDetails.size > 0) {
+                const timer = this.timerService.setTimeout(() => {
+                    if (!this.mapTimeouts.has(timer)) {
+                        return;
+                    }
+
+                    this.mapTimeouts.delete(timer);
+
+                    const previousLength = this.mapDataObjectQueue.length;
+
+                    this.mapDataObjectQueue = this.mapDataObjectQueue.filter(
+                        item => !pendingDetails.has(item)
+                    );
+
+                    if (this.mapDataObjectQueue.length !== previousLength) {
+                        this.handleMapDataReady();
+                    }
+                }, 10000);
+
+                if (timer !== undefined) {
+                    this.mapTimeouts.add(timer);
+                }
+            }
+        }
+
         if (this.timerService) {
             const timer = this.timerService.setTimeout(() => {
                 if (!this.mapTimeouts.has(timer)) {
@@ -333,11 +368,50 @@ class VacBot {
         const mapSpotAreaID = spotAreaInfo['mapSpotAreaID'];
         const spotAreaObject = map.getSpotAreaObject(this.mapDataObject, mapID, mapSpotAreaID);
         if (spotAreaObject) {
-            Object.assign(spotAreaObject, spotAreaInfo.toJSON());
+            const details = spotAreaInfo.toJSON();
+
+            if (['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj'].includes(this.deviceClass) &&
+                spotAreaInfo.receivedRoomFields) {
+
+                for (const [key, received] of Object.entries(
+                    spotAreaInfo.receivedRoomFields
+                )) {
+                    if (!received) {
+                        delete details[key];
+                    }
+                }
+
+                const cleanSet = {};
+
+                for (const key of ['cleanCount', 'cleanSpeed', 'waterLevel']) {
+                    if (details.mapSpotAreaCleanSet &&
+                        Number.isFinite(details.mapSpotAreaCleanSet[key])) {
+                        cleanSet[key] = details.mapSpotAreaCleanSet[key];
+                    }
+                }
+
+                if (Object.keys(cleanSet).length > 0) {
+                    details.mapSpotAreaCleanSet = {
+                        ...spotAreaObject.mapSpotAreaCleanSet,
+                        ...cleanSet
+                    };
+                } else {
+                    delete details.mapSpotAreaCleanSet;
+                }
+
+                // Preserve the original identifier types.
+                details.mapSpotAreaID = spotAreaObject.mapSpotAreaID;
+                const mapObject = map.getMapObject(this.mapDataObject, mapID);
+                if (mapObject) {
+                    details.mapID = mapObject.mapID;
+                }
+            }
+
+            Object.assign(spotAreaObject, details);
         }
         this.mapDataObjectQueue = this.mapDataObjectQueue.filter(item => {
-            if ((item.mapID === mapID) && (item.type === 'GetSpotAreaInfo')) {
-                if (item.mapSpotAreaID === mapSpotAreaID) {
+            if ((map.mapIdentifiersEqual(item.mapID, mapID)) && (item.type === 'GetSpotAreaInfo')) {
+                if (map.mapIdentifiersEqual(item.mapSpotAreaID, mapSpotAreaID)) {
                     return false;
                 }
             }
@@ -379,7 +453,7 @@ class VacBot {
             }
         }
         this.mapDataObjectQueue = this.mapDataObjectQueue.filter(item => {
-            return !((item.mapID === mapID) && (item.type === 'GetVirtualBoundaries'));
+            return !((map.mapIdentifiersEqual(item.mapID, mapID)) && (item.type === 'GetVirtualBoundaries'));
         });
         this.handleMapDataReady();
     }
@@ -397,9 +471,9 @@ class VacBot {
             Object.assign(virtualBoundaryObject, virtualBoundaryInfo.toJSON());
         }
         this.mapDataObjectQueue = this.mapDataObjectQueue.filter(item => {
-            if ((item.mapID === mapID) && (item.type === 'GetVirtualBoundaryInfo')) {
+            if ((map.mapIdentifiersEqual(item.mapID, mapID)) && (item.type === 'GetVirtualBoundaryInfo')) {
                 if (item.mapVirtualBoundaryType === virtualBoundaryInfo.mapVirtualBoundaryType) {
-                    if (item.mapVirtualBoundaryID === virtualBoundaryID) {
+                    if (map.mapIdentifiersEqual(item.mapVirtualBoundaryID, virtualBoundaryID)) {
                         return false;
                     }
                 }
@@ -411,13 +485,13 @@ class VacBot {
 
     handleZeroVirtualBoundariesForMap(mapID) {
         const hasPendingRequest = this.mapDataObjectQueue.some(item =>
-            item.mapID === mapID && item.type === 'GetVirtualBoundaries'
+            map.mapIdentifiersEqual(item.mapID, mapID) && item.type === 'GetVirtualBoundaries'
         );
         if (!hasPendingRequest) {
             return;
         }
         this.mapDataObjectQueue = this.mapDataObjectQueue.filter(item => {
-            return !(item.mapID === mapID && item.type === 'GetVirtualBoundaries');
+            return !(map.mapIdentifiersEqual(item.mapID, mapID) && item.type === 'GetVirtualBoundaries');
         });
         this.handleMapDataReady();
     }
@@ -440,7 +514,7 @@ class VacBot {
             mapObject['mapImage'] = mapImageData;
         }
         this.mapImageDataQueue = this.mapImageDataQueue.filter(item => {
-            return !((item.mapID === mapID) && (item.type === 'GetMapInfo'));
+            return !((map.mapIdentifiersEqual(item.mapID, mapID)) && (item.type === 'GetMapInfo'));
         });
         if ((this.mapImageDataQueue.length === 0) || this.createMapImageOnly) {
             this.ecovacs.emit('MapDataReady');
@@ -572,7 +646,7 @@ class VacBot {
                 this.sendCommand(new this.vacBotCommand.Spot());
                 break;
             case "Pause".toLowerCase(): {
-                if (this.isModelTypeAirbot() || this.isModelTypeX2()) {
+                if (['02qwum', '9eamof', 'k8qkc7'].includes(this.deviceClass) || this.isModelTypeAirbot() || this.isModelTypeX2()) {
                     // Airbot Z1 and Deebot X2 series
                     const command = 'clean_V2';
                     this.sendCommand(new this.vacBotCommand.Pause(command));
@@ -587,14 +661,14 @@ class VacBot {
                 break;
             }
             case "Stop".toLowerCase():
-                if (this.isModelTypeAirbot() || this.isModelTypeX2()) {
+                if (['02qwum', '9eamof', 'k8qkc7'].includes(this.deviceClass) || this.isModelTypeAirbot() || this.isModelTypeX2()) {
                     this.sendCommand(new this.vacBotCommand.Stop('clean_V2'));
                 } else {
                     this.sendCommand(new this.vacBotCommand.Stop());
                 }
                 break;
             case "Resume".toLowerCase():
-                if (this.isModelTypeAirbot() || this.isModelTypeX2()) {
+                if (['02qwum', '9eamof', 'k8qkc7'].includes(this.deviceClass) || this.isModelTypeAirbot() || this.isModelTypeX2()) {
                     this.sendCommand(new this.vacBotCommand.Resume('clean_V2'));
                 } else {
                     this.sendCommand(new this.vacBotCommand.Resume());
@@ -644,6 +718,18 @@ class VacBot {
                 const component = args[0];
                 if (component !== '') {
                     this.sendCommand(new this.vacBotCommand.ResetLifeSpan(component));
+                }
+                break;
+            }
+            case "SetCustomWaterAmount".toLowerCase(): {
+                const amount = args[0];
+                if (['02qwum', '9eamof', 'k8qkc7'].includes(this.deviceClass) &&
+                    Number.isSafeInteger(amount) &&
+                    amount >= 0 && amount <= 50 &&
+                    typeof this.vacBotCommand.SetCustomWaterAmount === 'function') {
+                    this.sendCommand(
+                        new this.vacBotCommand.SetCustomWaterAmount(amount)
+                    );
                 }
                 break;
             }

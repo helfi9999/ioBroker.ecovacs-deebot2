@@ -67,12 +67,17 @@ class EcovacsMapSpotAreas {
 }
 
 class EcovacsMapSpotArea {
-    constructor(mapSpotAreaID) {
+    constructor(mapSpotAreaID, metadata) {
         this.mapSpotAreaID = mapSpotAreaID;
+
+        if (metadata && typeof metadata === 'object') {
+            this.metadata = metadata;
+        }
     }
 
     toJSON() {
         return {
+            ...this.metadata,
             mapSpotAreaID: this.mapSpotAreaID
         };
     }
@@ -185,10 +190,21 @@ class EcovacsMapVirtualBoundaryInfo {
     }
 }
 
+function isValidMapIdentifier(value) {
+    return (typeof value === 'string' && value.trim() !== '') ||
+        (typeof value === 'number' && Number.isSafeInteger(value));
+}
+
+function mapIdentifiersEqual(left, right) {
+    return isValidMapIdentifier(left) &&
+        isValidMapIdentifier(right) &&
+        String(left) === String(right);
+}
+
 function getMapObject(mapDataObject, mapID) {
-    if (mapDataObject) {
+    if (Array.isArray(mapDataObject)) {
         return mapDataObject.find((map) => {
-            return map.mapID === mapID;
+            return map && mapIdentifiersEqual(map.mapID, mapID);
         });
     }
     return null;
@@ -204,31 +220,34 @@ function getCurrentMapObject(mapDataObject) {
 }
 
 function getSpotAreaObject(mapDataObject, mapID, spotAreaID) {
-    if (mapDataObject) {
-        const mapSpotAreasObject = mapDataObject.find((map) => {
-            return map.mapID === mapID;
-        }).mapSpotAreas;
-        if (mapSpotAreasObject) {
-            return mapSpotAreasObject.find((spotArea) => {
-                return spotArea.mapSpotAreaID === spotAreaID;
-            });
-        }
+    if (!Array.isArray(mapDataObject)) {
+        return null;
     }
-    return null;
+    const mapObject = getMapObject(mapDataObject, mapID);
+    if (!mapObject || !Array.isArray(mapObject.mapSpotAreas)) {
+        return undefined;
+    }
+    return mapObject.mapSpotAreas.find((spotArea) => {
+        return spotArea &&
+            mapIdentifiersEqual(spotArea.mapSpotAreaID, spotAreaID);
+    });
 }
 
 function getVirtualBoundaryObject(mapDataObject, mapID, virtualBoundaryID) {
-    if (mapDataObject) {
-        const mapVirtualBoundariesObject = mapDataObject.find((map) => {
-            return map.mapID === mapID;
-        }).mapVirtualBoundaries;
-        if (mapVirtualBoundariesObject) {
-            return mapVirtualBoundariesObject.find((virtualBoundary) => {
-                return virtualBoundary.mapVirtualBoundaryID === virtualBoundaryID;
-            });
-        }
+    if (!Array.isArray(mapDataObject)) {
+        return null;
     }
-    return null;
+    const mapObject = getMapObject(mapDataObject, mapID);
+    if (!mapObject || !Array.isArray(mapObject.mapVirtualBoundaries)) {
+        return undefined;
+    }
+    return mapObject.mapVirtualBoundaries.find((virtualBoundary) => {
+        return virtualBoundary &&
+            mapIdentifiersEqual(
+                virtualBoundary.mapVirtualBoundaryID,
+                virtualBoundaryID
+            );
+    });
 }
 
 module.exports.EcovacsMap = EcovacsMap;
@@ -243,3 +262,4 @@ module.exports.getCurrentMapObject = getCurrentMapObject;
 module.exports.getMapObject = getMapObject;
 module.exports.getSpotAreaObject = getSpotAreaObject;
 module.exports.getVirtualBoundaryObject = getVirtualBoundaryObject;
+module.exports.mapIdentifiersEqual = mapIdentifiersEqual;

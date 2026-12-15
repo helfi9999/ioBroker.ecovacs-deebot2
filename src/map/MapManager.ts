@@ -219,21 +219,38 @@ export class MapManager {
   }
 
   private parsePolygon(value: unknown): Point[] {
+    const coordinate = (input: unknown): number | undefined => {
+      if (
+        (typeof input !== "number" && typeof input !== "string") ||
+        String(input).trim() === ""
+      ) {
+        return undefined;
+      }
+
+      const number = Number(input);
+      return Number.isFinite(number) ? number : undefined;
+    };
+
+    const parsePoint = (rawX: unknown, rawY: unknown): Point[] => {
+      const x = coordinate(rawX);
+      const y = coordinate(rawY);
+
+      return x !== undefined && y !== undefined ? [{ x, y }] : [];
+    };
+
     if (Array.isArray(value)) {
       return value.flatMap((point) =>
-        this.isObject(point) &&
-        Number.isFinite(Number(point.x)) &&
-        Number.isFinite(Number(point.y))
-          ? [{ x: Number(point.x), y: Number(point.y) }]
-          : [],
+        this.isObject(point) ? parsePoint(point.x, point.y) : [],
       );
     }
+
     if (typeof value !== "string") {
       return [];
     }
+
     return value.split(";").flatMap((pair) => {
-      const [x, y] = pair.split(",").map(Number);
-      return Number.isFinite(x) && Number.isFinite(y) ? [{ x, y }] : [];
+      const parts = pair.split(",");
+      return parts.length === 2 ? parsePoint(parts[0], parts[1]) : [];
     });
   }
 

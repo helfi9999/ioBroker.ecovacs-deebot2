@@ -497,11 +497,44 @@ export class StateProjector {
           [
             "cleanSpeed",
             "waterLevel",
+            "customWaterAmount",
             "cleanCount",
             "moppingMode",
             "cleaningMode",
           ].includes(setting)
         ) {
+          if (setting === "customWaterAmount") {
+            const raw = state.val;
+
+            if (
+              (typeof raw !== "number" && typeof raw !== "string") ||
+              String(raw).trim() === "" ||
+              !Number.isSafeInteger(Number(raw)) ||
+              Number(raw) < 0 ||
+              Number(raw) > 50
+            ) {
+              throw new Error(
+                "customWaterAmount must be an integer from 0 to 50",
+              );
+            }
+          }
+
+          if (setting === "customWaterAmount") {
+            const raw = state.val;
+
+            if (
+              (typeof raw !== "number" && typeof raw !== "string") ||
+              String(raw).trim() === "" ||
+              !Number.isSafeInteger(Number(raw)) ||
+              Number(raw) < 0 ||
+              Number(raw) > 50
+            ) {
+              throw new Error(
+                "customWaterAmount must be an integer from 0 to 50",
+              );
+            }
+          }
+
           await this.executeCommand(robotId, objectId, {
             type: "setSetting",
             setting,
@@ -2403,6 +2436,12 @@ export class StateProjector {
         max: 2,
         states: { 0: "Standard", 1: "Thorough", 2: "Intensive" },
       },
+      customWaterAmount: {
+        name: "Individuelle Wassermenge",
+        min: 0,
+        max: 50,
+        states: {},
+      },
       waterLevel: {
         name: "Wassermenge",
         min: 1,
@@ -2464,6 +2503,7 @@ export class StateProjector {
     const capabilities = this.robotCapabilities.get(robotId) ?? {
       cleanSpeed: false,
       waterLevel: false,
+      customWaterAmount: false,
       cleanCount: false,
       moppingMode: false,
       cleaningMode: false,

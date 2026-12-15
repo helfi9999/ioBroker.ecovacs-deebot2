@@ -3,6 +3,7 @@
 const EcovacsMQTT = require('../ecovacsMQTT');
 const tools = require('../tools');
 const constants = require('../constants');
+const map = require('../mapInfo');
 
 class EcovacsMQTT_JSON extends EcovacsMQTT {
     /**
@@ -624,8 +625,95 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
                 break;
             }
             case "MapSet_V2": {
-                await this.vacBot.handleMapSet_V2(payload);
-                this.emitMessage("MapSet_V2", this.vacBot.mapSet_V2);
+                const mapSet = await this.vacBot.handleMapSet_V2(payload);
+                this.emitMessage("MapSet_V2", mapSet);
+
+                // Route T80 and X9 V2 room lists into the existing map workflow.
+                if (['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj'].includes(this.vacBot.deviceClass) &&
+                    this.vacBot.createMapDataObject &&
+                    payload && payload.type === 'ar' &&
+                    mapSet && Array.isArray(mapSet.subsets) &&
+                    Array.isArray(this.vacBot.mapDataObjectQueue)) {
+
+                    const pending = this.vacBot.mapDataObjectQueue.find(item =>
+                        item.type === 'GetSpotAreas' &&
+                        map.mapIdentifiersEqual(item.mapID, mapSet.mid)
+                    );
+
+                    if (pending &&
+                        map.getMapObject(this.vacBot.mapDataObject, pending.mapID)) {
+
+                        const spotAreas = new map.EcovacsMapSpotAreas(
+                            pending.mapID,
+                            payload.msid
+                        );
+
+                        const seen = new Set();
+
+                        for (const subset of mapSet.subsets) {
+                            if (!subset ||
+                                !map.mapIdentifiersEqual(subset.mssid, subset.mssid)) {
+                                continue;
+                            }
+
+                            const key = String(subset.mssid);
+                            if (seen.has(key)) {
+                                continue;
+                            }
+
+                            seen.add(key);
+                            const metadata = {};
+
+                            if (typeof subset.name === 'string' &&
+                                subset.name.trim() !== '') {
+                                metadata.mapSpotAreaName = subset.name;
+                            }
+
+                            if (map.mapIdentifiersEqual(subset.subtype, subset.subtype)) {
+                                metadata.mapSpotAreaSubType = subset.subtype;
+                            }
+
+                            if (subset.index != null &&
+                                String(subset.index).trim() !== '' &&
+                                (typeof subset.index === 'number' ||
+                                    typeof subset.index === 'string') &&
+                                Number.isSafeInteger(Number(subset.index)) &&
+                                Number(subset.index) >= 0) {
+                                metadata.mapSpotAreaSequenceNumber =
+                                    Number(subset.index);
+                            }
+
+                            if (typeof subset.areaConnections === 'string') {
+                                metadata.mapSpotAreaConnections =
+                                    subset.areaConnections;
+                            }
+
+                            const cleanSet = {};
+
+                            for (const key of ['cleanCount', 'cleanSpeed', 'waterLevel']) {
+                                if (Number.isFinite(subset[key])) {
+                                    cleanSet[key] = subset[key];
+                                }
+                            }
+
+                            if (Object.keys(cleanSet).length > 0) {
+                                metadata.mapSpotAreaCleanSet = cleanSet;
+                            }
+
+                            spotAreas.push(
+                                new map.EcovacsMapSpotArea(
+                                    subset.mssid,
+                                    metadata
+                                )
+                            );
+                        }
+
+                        if (mapSet.subsets.length === 0 ||
+                            spotAreas.mapSpotAreas.length > 0) {
+                            this.emitMessage("MapSpotAreas", spotAreas);
+                        }
+                    }
+                }
                 break;
             }
             case "MapSubSet": {

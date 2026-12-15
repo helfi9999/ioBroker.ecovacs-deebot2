@@ -123,3 +123,95 @@ void test("live current map ID overrides stale cached floor markers", () => {
     ],
   );
 });
+
+
+void test("Room metadata survives missing geometry", () => {
+  const manager = new MapManager(new EventBus());
+
+  const updates = manager.normalizeEcovacs("t80-test", {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+    maps: [{
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "1",
+        mapSpotAreaName: "TestRoomA",
+      }],
+    }],
+  });
+
+  assert.equal(updates.length, 1);
+  const room = updates[0].rooms?.[0];
+
+  assert.ok(room);
+  assert.equal(room.id, "1");
+  assert.equal(room.ecovacsName, "TestRoomA");
+  assert.deepEqual(room.polygon, []);
+  assert.equal(room.center, null);
+});
+
+void test("Room geometry rejects empty string coordinates", () => {
+  const manager = new MapManager(new EventBus());
+
+  const updates = manager.normalizeEcovacs("t80-test", {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+    maps: [{
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "1",
+        mapSpotAreaName: "TestRoomA",
+        mapSpotAreaBoundaries:
+          ",100;100, ;0,0;-100,0;-100,100;0,100;1,2,3;bad,5",
+      }],
+    }],
+  });
+
+  assert.deepEqual(updates[0].rooms?.[0]?.polygon, [
+    { x: 0, y: 0 },
+    { x: -100, y: 0 },
+    { x: -100, y: 100 },
+    { x: 0, y: 100 },
+  ]);
+});
+
+void test("Room geometry rejects invalid object coordinates", () => {
+  const manager = new MapManager(new EventBus());
+
+  const updates = manager.normalizeEcovacs("t80-test", {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+    maps: [{
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "1",
+        mapSpotAreaName: "TestRoomA",
+        mapSpotAreaBoundaries: [
+          { x: null, y: 100 },
+          { x: true, y: 100 },
+          { x: "", y: 100 },
+          { x: 100, y: " " },
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 100 },
+          { x: 0, y: 100 },
+        ],
+      }],
+    }],
+  });
+
+  assert.deepEqual(updates[0].rooms?.[0]?.polygon, [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 100, y: 100 },
+    { x: 0, y: 100 },
+  ]);
+
+  assert.deepEqual(
+    updates[0].rooms?.[0]?.center,
+    { x: 50, y: 50 },
+  );
+});

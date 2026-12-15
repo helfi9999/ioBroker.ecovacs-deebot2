@@ -9,14 +9,22 @@ const VacBot = require('../950type/vacBot');
 class VacBot_950v2type extends VacBot {
 
     run(command, ...args) {
-        // Map 950 commands to V2 variant
-        let command_v2 = command + '_V2';
-
-        // try v2 command first (if available)
-        if (super.run(command_v2, ...args) === false) {
-            // v2 command not found, try original command
-            super.run(command, ...args);
+        // Use V2 room-list requests for T80 and X9 OMNI models.
+        if (command.toLowerCase() === 'getspotareas' &&
+            ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj'].includes(this.deviceClass)) {
+            return super.run('GetMapSet_V2', args[0], 'ar');
         }
+
+        // Try the V2 variant first, unless already explicitly requested.
+        if (!command.toLowerCase().endsWith('_v2')) {
+            const result = super.run(command + '_V2', ...args);
+            if (result !== false) {
+                return result;
+            }
+        }
+
+        // Preserve the original command and its return value.
+        return super.run(command, ...args);
 
     }
 }

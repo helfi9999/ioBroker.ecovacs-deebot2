@@ -285,3 +285,106 @@ void test("map diagnostics count valid room polygons without exposing geometry",
     }
   }
 });
+
+
+function createWaterIntegrationTransport() {
+  const commands: unknown[][] = [];
+
+  const bot = Object.assign(new EventEmitter(), {
+    run: (command: string, ...args: unknown[]) => {
+      commands.push([command, ...args]);
+    },
+    mapDataObjectQueue: [],
+  });
+
+  const transport = new VacBotTransport(
+    bot,
+    undefined,
+    {
+      setTimeout: () => undefined,
+      clearTimeout: () => {},
+      setInterval: () => undefined,
+      clearInterval: () => {},
+    },
+  );
+
+  return { bot, transport, commands };
+}
+
+void test("Custom water capability is detected from reports", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  const received: unknown[][] = [];
+
+  transport.onSettingUpdate((setting, value) => {
+    received.push([setting, value]);
+  });
+
+  assert.equal(transport.capabilities().customWaterAmount, false);
+
+  bot.emit("CustomWaterAmount", 30);
+
+  assert.equal(transport.capabilities().customWaterAmount, true);
+  assert.deepEqual(received, [["customWaterAmount", 30]]);
+
+  bot.emit("WaterLevel", 2);
+
+  assert.deepEqual(received, [
+    ["customWaterAmount", 30],
+    ["waterLevel", 2],
+  ]);
+});
+
+void test("Custom water integration rejects malformed reports", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  const received: unknown[][] = [];
+
+  transport.onSettingUpdate((setting, value) => {
+    received.push([setting, value]);
+  });
+
+  for (const value of [
+    null, undefined, "", "30", true, NaN, Infinity, -1, 51, 2.5,
+  ]) {
+    bot.emit("CustomWaterAmount", value);
+  }
+
+  assert.equal(transport.capabilities().customWaterAmount, false);
+  assert.deepEqual(received, []);
+
+  bot.emit("CustomWaterAmount", 0);
+  bot.emit("CustomWaterAmount", 50);
+
+  assert.deepEqual(received, [
+    ["customWaterAmount", 0],
+    ["customWaterAmount", 50],
+  ]);
+});
+
+void test("Custom water integration dispatches the correct command", async () => {
+  const { bot, transport, commands } = createWaterIntegrationTransport();
+
+  bot.emit("CustomWaterAmount", 30);
+
+  await transport.execute({
+    type: "setSetting",
+    setting: "customWaterAmount",
+    value: 25,
+  });
+
+  assert.ok(commands.some(command =>
+    command[0] === "SetCustomWaterAmount" && command[1] === 25
+  ));
+
+  bot.emit("WaterLevel", 2);
+  assert.equal(transport.capabilities().waterLevel, true);
+
+  await transport.execute({
+    type: "setSetting",
+    setting: "waterLevel",
+    value: 2,
+  });
+
+  assert.ok(commands.some(command =>
+    command[0] === "SetWaterLevel" && command[1] === 2
+  ));
+});
