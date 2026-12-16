@@ -215,3 +215,134 @@ void test("Room geometry rejects invalid object coordinates", () => {
     { x: 50, y: 50 },
   );
 });
+
+
+void test("Partial map updates preserve existing rooms", () => {
+  const manager = new MapManager(new EventBus());
+
+  const initial = manager.normalizeEcovacs("test-robot", {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+    maps: [{
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "1",
+        mapSpotAreaName: "TestRoom",
+        mapSpotAreaBoundaries: "0,0;100,0;100,100;0,100",
+      }],
+    }],
+  });
+
+  const previous = manager.update(initial[0]);
+
+  const partial = manager.normalizeEcovacs("test-robot", {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+    maps: [{ mapID: "123" }],
+  });
+
+  assert.equal(partial[0].rooms, undefined);
+
+  const updated = manager.update(partial[0]);
+
+  assert.deepEqual(updated.rooms, previous.rooms);
+  assert.equal(updated.rooms.length, 1);
+});
+
+void test("Explicitly empty room lists remove previous rooms", () => {
+  const manager = new MapManager(new EventBus());
+
+  const base = {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+  };
+
+  const initial = manager.normalizeEcovacs("test-robot", {
+    ...base,
+    maps: [{
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "1",
+        mapSpotAreaName: "TestRoom",
+      }],
+    }],
+  });
+
+  manager.update(initial[0]);
+
+  const empty = manager.normalizeEcovacs("test-robot", {
+    ...base,
+    maps: [{ mapID: "123", mapSpotAreas: [] }],
+  });
+
+  assert.deepEqual(manager.update(empty[0]).rooms, []);
+});
+
+void test("Room geometry accepts valid coordinate pairs", () => {
+  const manager = new MapManager(new EventBus());
+
+  const updates = manager.normalizeEcovacs("test-robot", {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+    maps: [{
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "1",
+        mapSpotAreaBoundaries: [
+          [-100, 0],
+          [100, 0],
+          [100, 100],
+          [-100, 100],
+        ],
+      }],
+    }],
+  });
+
+  assert.deepEqual(updates[0].rooms?.[0]?.polygon, [
+    { x: -100, y: 0 },
+    { x: 100, y: 0 },
+    { x: 100, y: 100 },
+    { x: -100, y: 100 },
+  ]);
+
+  assert.deepEqual(
+    updates[0].rooms?.[0]?.center,
+    { x: 0, y: 50 },
+  );
+});
+
+void test("Room geometry rejects malformed coordinate pairs", () => {
+  const manager = new MapManager(new EventBus());
+
+  const updates = manager.normalizeEcovacs("test-robot", {
+    currentMapId: "123",
+    robotPosition: null,
+    dockPosition: null,
+    maps: [{
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "1",
+        mapSpotAreaBoundaries: [
+          [null, 100],
+          ["", 100],
+          [true, 100],
+          [100],
+          [100, 200, 300],
+          [0, 0],
+          [100, 0],
+          [100, 100],
+        ],
+      }],
+    }],
+  });
+
+  assert.deepEqual(updates[0].rooms?.[0]?.polygon, [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 100, y: 100 },
+  ]);
+});

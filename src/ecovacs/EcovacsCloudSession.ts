@@ -580,6 +580,12 @@ export class VacBotTransport implements RobotTransport {
     (update: RobotMapSourceUpdate) => void
   >();
   private maps: unknown = [];
+  private readonly v2RoomGeometry =
+    new Map<string, Map<string, Point[]>>();
+  private readonly v2OutlineGeometry = new Map<string, {
+    outlines: Array<Array<Point & { connected?: boolean }>>;
+    blockLines: Point[][];
+  }>();
   private currentMapId: string | null = null;
   private currentMapName: string | null = null;
   private currentMapIndex: number | null = null;
@@ -592,6 +598,7 @@ export class VacBotTransport implements RobotTransport {
     event: string;
     listener: (value?: unknown) => void;
   }> = [];
+  private mapDataComplete = false;
   private readonly mapRetryTimers = new Set<ioBroker.Timeout>();
   private positionPollingTimer: ioBroker.Interval | undefined;
   private runtimePollingTimer: ioBroker.Interval | undefined;
@@ -649,17 +656,65 @@ export class VacBotTransport implements RobotTransport {
         this.listen(event, (value) => this.logMapDiagnostic(event, value));
       }
     }
+    this.listen("MapSetV2Diagnostic", (value) => {
+      if (
+        typeof value === "string" &&
+        /^[a-zA-Z0-9_= -]+$/.test(value)
+      ) {
+        this.logMapDiagnostic("MapSetV2Diagnostic " + value, undefined);
+      }
+    });
+    this.listen("MapGeometryV2", (value) => {
+      if (this.storeV2RoomGeometry(value)) {
+        this.emitMap();
+      }
+    });
+    this.listen("MapGeometryV2Diagnostic", (value) => {
+      if (
+        typeof value === "string" &&
+        /^[a-zA-Z0-9_= -]+$/.test(value)
+      ) {
+        this.logMapDiagnostic(
+          "MapGeometryV2Diagnostic " + value,
+          undefined,
+        );
+      }
+    });
+    this.listen("MapDataPartial", (value) => {
+      this.logMapDiagnostic("MapDataPartial", value);
+
+      if (Array.isArray(value) && value.length > 0) {
+        this.maps = value;
+        this.mapDataComplete = false;
+        this.emitMap();
+      }
+    });
     this.listen("MapDataObject", (value) => {
       this.logMapDiagnostic("MapDataObject", value);
       this.maps = value ?? [];
-      if (Array.isArray(this.maps) && this.maps.length > 0) {
+      this.pruneV2Geometry();
+      this.mapDataComplete =
+        Array.isArray(this.maps) && this.maps.length > 0;
+      if (this.mapDataComplete) {
         this.clearMapRetries();
       }
       this.emitMap();
     });
     this.listen("CurrentMapMID", (value) => {
-      this.currentMapId =
+      const nextMapId =
         value == null ? null : apiValueToString(value) || null;
+
+      if (
+        this.currentMapId !== null &&
+        this.currentMapId !== nextMapId
+      ) {
+        this.robotPosition = null;
+        this.dockPosition = null;
+        this.currentRoomId = null;
+        this.currentRoomName = null;
+      }
+
+      this.currentMapId = nextMapId;
       this.emitMap();
     });
     this.listen("CurrentMapName", (value) => {
@@ -695,11 +750,21 @@ export class VacBotTransport implements RobotTransport {
     this.listen("ready", () => this.requestMap());
     this.listen("CleanSpeed", (value) => this.emitSetting("cleanSpeed", value));
     this.listen("WaterLevel", (value) => {
-      const level = Number(value);
-      if (Number.isFinite(level)) {
-        this.waterLevel = level;
+      if (
+        (typeof value !== "number" && typeof value !== "string") ||
+        String(value).trim() === ""
+      ) {
+        return;
       }
-      this.emitSetting("waterLevel", value);
+
+      const level = Number(value);
+
+      if (!Number.isSafeInteger(level) || level < 1 || level > 4) {
+        return;
+      }
+
+      this.waterLevel = level;
+      this.emitSetting("waterLevel", level);
     });
     this.listen("CustomWaterAmount", (value) => {
       if (
@@ -1071,6 +1136,8 @@ export class VacBotTransport implements RobotTransport {
       this.vacbot.removeListener?.(event, listener);
     }
     this.handlers.length = 0;
+    this.v2RoomGeometry?.clear();
+    this.v2OutlineGeometry?.clear();
     this.clearMapRetries();
     this.stopPositionPolling();
     if (this.settingsRefreshTimer) {
@@ -1483,14 +1550,14 @@ export class VacBotTransport implements RobotTransport {
     this.logMapDiagnostic("MapRequest", undefined);
     if (
       this.mapRetryTimers.size === 0 &&
-      (!Array.isArray(this.maps) || this.maps.length === 0)
+      !this.mapDataComplete
     ) {
       for (const delay of [15_000, 45_000]) {
         const timer = this.timers.setTimeout(() => {
           if (timer !== undefined) {
             this.mapRetryTimers.delete(timer);
           }
-          if (!Array.isArray(this.maps) || this.maps.length === 0) {
+          if (!this.mapDataComplete) {
             this.logMapDiagnostic("MapRetry", undefined);
             this.runMapCommands();
           }
@@ -1892,9 +1959,257 @@ export class VacBotTransport implements RobotTransport {
     this.vacbot.on(event, listener);
   }
 
+  private geometryRecord(
+    value: unknown,
+  ): Record<string, unknown> | null {
+    return typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : null;
+  }
+
+  private geometryId(value: unknown): string | null {
+    if (
+      typeof value === "string" &&
+      value.trim() !== ""
+    ) {
+      return value;
+    }
+
+    return typeof value === "number" &&
+      Number.isSafeInteger(value)
+      ? String(value)
+      : null;
+  }
+
+  private storeV2RoomGeometry(value: unknown): boolean {
+    const report = this.geometryRecord(value);
+    const mapId = this.geometryId(report?.mapID);
+    const geometry = this.geometryRecord(report?.geometry);
+
+    if (
+      !mapId ||
+      !geometry ||
+      !Array.isArray(geometry.rooms)
+    ) {
+      return false;
+    }
+
+    const rooms = new Map<string, Point[]>();
+
+    for (const rawRoom of geometry.rooms) {
+      const room = this.geometryRecord(rawRoom);
+      const id = this.geometryId(room?.id);
+
+      if (
+        !id ||
+        !room ||
+        rooms.has(id) ||
+        !Array.isArray(room.points)
+      ) {
+        return false;
+      }
+
+      const points: Point[] = [];
+
+      for (const rawPoint of room.points) {
+        const point = this.geometryRecord(rawPoint);
+
+        if (
+          !point ||
+          typeof point.x !== "number" ||
+          typeof point.y !== "number" ||
+          !Number.isFinite(point.x) ||
+          !Number.isFinite(point.y)
+        ) {
+          return false;
+        }
+
+        points.push({ x: point.x, y: point.y });
+      }
+
+      const distinct = new Set(
+        points.map(point => `${point.x},${point.y}`),
+      );
+
+      if (distinct.size < 3) {
+        return false;
+      }
+
+      rooms.set(id, points);
+    }
+
+    const parseLines = (value: unknown) => {
+      const lines: Array<
+        Array<Point & { connected?: boolean }>
+      > = [];
+
+      if (value === undefined) return lines;
+      if (!Array.isArray(value)) return null;
+
+      for (const rawLine of value) {
+        const line = this.geometryRecord(rawLine);
+        if (!line || !Array.isArray(line.points)) return null;
+
+        const points: Array<
+          Point & { connected?: boolean }
+        > = [];
+
+        for (const rawPoint of line.points) {
+          const point = this.geometryRecord(rawPoint);
+
+          if (
+            !point ||
+            typeof point.x !== "number" ||
+            typeof point.y !== "number" ||
+            !Number.isFinite(point.x) ||
+            !Number.isFinite(point.y)
+          ) return null;
+
+          points.push({
+            x: point.x,
+            y: point.y,
+            connected: point.connected !== false,
+          });
+        }
+
+        if (points.length < 2) return null;
+        lines.push(points);
+      }
+
+      return lines;
+    };
+
+    const outlines = parseLines(geometry.outlines);
+    const blockLines = parseLines(geometry.blockLines);
+
+    if (!outlines || !blockLines) return false;
+
+    if (
+      rooms.size === 0 &&
+      outlines.length === 0 &&
+      blockLines.length === 0
+    ) return false;
+
+    // Bound the number of cached floor geometries.
+    if (
+      !this.v2RoomGeometry.has(mapId) &&
+      this.v2RoomGeometry.size >= 32
+    ) {
+      const oldest = this.v2RoomGeometry.keys().next();
+
+      if (!oldest.done) {
+        this.v2RoomGeometry.delete(oldest.value);
+        this.v2OutlineGeometry.delete(oldest.value);
+      }
+    }
+
+    if (rooms.size > 0 || !this.v2RoomGeometry.has(mapId)) {
+      this.v2RoomGeometry.set(mapId, rooms);
+    }
+
+    const previous = this.v2OutlineGeometry.get(mapId);
+
+    this.v2OutlineGeometry.set(mapId, {
+      outlines: geometry.outlines === undefined
+        ? (previous?.outlines ?? [])
+        : outlines,
+      blockLines: geometry.blockLines === undefined
+        ? (previous?.blockLines ?? [])
+        : blockLines,
+    });
+    return true;
+  }
+
+  private pruneV2Geometry(): void {
+    // Only prune against a non-empty completed inventory.
+    if (!Array.isArray(this.maps) || this.maps.length === 0) {
+      return;
+    }
+
+    const ids = new Set<string>();
+
+    for (const rawMap of this.maps) {
+      const map = this.geometryRecord(rawMap);
+      const id = this.geometryId(map?.mapID);
+
+      if (!id) return;
+      ids.add(id);
+    }
+
+    for (const id of this.v2RoomGeometry.keys()) {
+      if (!ids.has(id)) {
+        this.v2RoomGeometry.delete(id);
+        this.v2OutlineGeometry.delete(id);
+      }
+    }
+  }
+
+  private mergeV2RoomGeometry(): unknown {
+    if (
+      !Array.isArray(this.maps) ||
+      this.v2RoomGeometry.size === 0
+    ) {
+      return this.maps;
+    }
+
+    return this.maps.map((rawMap) => {
+      const map = this.geometryRecord(rawMap);
+      const mapId = this.geometryId(map?.mapID);
+
+      if (!map || !mapId) {
+        return rawMap;
+      }
+
+      const lines = this.v2OutlineGeometry.get(mapId);
+      const base = lines
+        ? {
+            ...map,
+            mapOutlines: structuredClone(lines.outlines),
+            mapBlockLines: structuredClone(lines.blockLines),
+          }
+        : map;
+
+      if (!Array.isArray(map.mapSpotAreas)) {
+        return base;
+      }
+
+      const geometry = this.v2RoomGeometry.get(mapId);
+
+      if (!geometry) {
+        return base;
+      }
+
+      return {
+        ...base,
+        mapSpotAreas: map.mapSpotAreas.map((rawRoom) => {
+          const room = this.geometryRecord(rawRoom);
+          const roomId = this.geometryId(room?.mapSpotAreaID);
+
+          if (!room || !roomId) {
+            return rawRoom;
+          }
+
+          const polygon = geometry.get(roomId);
+
+          if (!polygon) {
+            return rawRoom;
+          }
+
+          return {
+            ...room,
+            mapSpotAreaBoundaries:
+              polygon.map(point => ({ ...point })),
+          };
+        }),
+      };
+    });
+  }
+
   private emitMap(): void {
     const update: RobotMapSourceUpdate = {
-      maps: this.maps,
+      maps: this.mergeV2RoomGeometry(),
       currentMapId: this.currentMapId,
       currentMapName: this.currentMapName,
       currentMapIndex: this.currentMapIndex,
@@ -1914,9 +2229,20 @@ export class VacBotTransport implements RobotTransport {
       return null;
     }
     const point = value as Record<string, unknown>;
-    const x = Number(point.x);
-    const y = Number(point.y);
-    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+    const coordinate = (raw: unknown): number | null => {
+      if (
+        (typeof raw !== "number" && typeof raw !== "string") ||
+        String(raw).trim() === ""
+      ) return null;
+
+      const number = Number(raw);
+      return Number.isFinite(number) ? number : null;
+    };
+
+    const x = coordinate(point.x);
+    const y = coordinate(point.y);
+
+    return x !== null && y !== null ? { x, y } : null;
   }
 
   private cleanRoomValue(value: unknown): string | null {

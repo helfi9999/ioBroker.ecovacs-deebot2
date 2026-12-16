@@ -901,6 +901,23 @@ class VacBot_950type extends VacBot {
      * @param {Object} payload
      */
     handleMapInfoV2(payload) {
+        if (
+            ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj']
+                .includes(this.deviceClass)
+        ) {
+            if (
+                payload &&
+                map.mapIdentifiersEqual(payload.mid, payload.mid) &&
+                (
+                    payload.using === true ||
+                    String(payload.using) === '1'
+                )
+            ) {
+                this.currentMapMID = payload.mid;
+            }
+            return;
+        }
+
         this.currentMapMID = payload['mid'];
         tools.envLogNotice(`mid: ${this.currentMapMID}`);
         tools.envLogNotice(`batid: ${payload['batid']}`);
@@ -1125,24 +1142,50 @@ class VacBot_950type extends VacBot {
      * Handle the payload of the `MapSet_V2` response/message
      * @param {Object} payload
      */
-    async handleMapSet_V2(payload) {
+    async handleMapSet_V2(payload, diagnostic = {}) {
+        const shape = value =>
+            Array.isArray(value) ? 'array' :
+            value === null ? 'null' : typeof value;
+
+        diagnostic.input = shape(payload);
+        diagnostic.subsets = 'undefined';
+        diagnostic.decoded = 'none';
+        diagnostic.compression = 'none';
+        diagnostic.rows = 0;
+        diagnostic.invalidRows = 0;
+        diagnostic.objectRows = 0;
+        diagnostic.result = 'invalid-payload';
         // Never reuse room data from a previous response.
         this.mapSet_V2 = null;
         if (!payload || typeof payload !== 'object') {
             return null;
         }
         let subsets = payload['subsets'];
+        diagnostic.subsets = shape(subsets);
+        diagnostic.result = 'invalid-subsets';
         if (typeof subsets === 'string') {
             try {
-                subsets = JSON.parse(
-                    await mapTemplate.mapPieceToIntArray(subsets)
+                diagnostic.result = 'decompression-failed';
+                const decoded = await mapTemplate.mapPieceToIntArray(
+                    subsets, diagnostic
                 );
+                diagnostic.result = 'json-parse-failed';
+                subsets = JSON.parse(decoded);
             } catch (error) {
                 this.mapSet_V2 = null;
                 return null;
             }
         }
+        diagnostic.decoded = shape(subsets);
+        diagnostic.result = 'invalid-subsets';
+
         if ((subsets !== undefined) && Array.isArray(subsets)) {
+            diagnostic.rows = subsets.length;
+            diagnostic.objectRows = subsets.filter(item =>
+                item !== null &&
+                typeof item === 'object' &&
+                !Array.isArray(item)
+            ).length;
             const type = payload['type'];
             let subsetData = [];
             subsets.forEach((subset) => {
@@ -1191,7 +1234,10 @@ class VacBot_950type extends VacBot {
                 subsetData.push(singleSubsetData);
             });
             // Reject incomplete lists to avoid losing existing rooms.
+            diagnostic.invalidRows = subsets.length - subsetData.length;
+
             if (subsetData.length !== subsets.length) {
+                diagnostic.result = 'invalid-rows';
                 return null;
             }
 
@@ -1199,6 +1245,7 @@ class VacBot_950type extends VacBot {
                 'mid': payload['mid'],
                 'subsets': subsetData
             };
+            diagnostic.result = 'accepted';
             this.mapSet_V2 = mapSet;
             return mapSet;
         }

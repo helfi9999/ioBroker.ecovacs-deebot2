@@ -119,3 +119,29 @@ and room-detail timeouts to these X9 devices.
 
 Existing X9 control commands and water settings remain unchanged.
 Hardware compatibility must be confirmed by the X9 tester.
+
+## Beta 2 map diagnostics
+
+Add structured diagnostic information for V2 map responses,
+including parser results, room counts and request matching.
+
+Diagnostic output excludes room names, map coordinates,
+raw payloads and actual map identifiers.
+
+These changes are intended to identify the remaining map
+integration issue without changing successful robot controls.
+
+## V2 map geometry integration
+
+Experimental T80 and X9 map support includes:
+
+- Native ZSTD decompression when supported by Node.js.
+- Existing LZMA decompression retained.
+- Version 1 contour decoding.
+- Separate room metadata and geometry processing.
+- Map and room identifier matching.
+- Partial map inventory events.
+- Explicit V2 contour requests.
+
+The implementation is validated using synthetic protocol
+fixtures. Actual hardware compatibility remains unconfirmed.

@@ -135,6 +135,10 @@ export interface RoomGroup {
 }
 
 /** Represents a normalized snapshot of a robot's map. */
+export interface MapOutlinePoint extends Point {
+  connected?: boolean;
+}
+
 export interface MapSnapshot {
   robotId: string;
   mapId: string;
@@ -146,6 +150,8 @@ export interface MapSnapshot {
   multiMapEnabled?: boolean | null;
   revision: number;
   rooms: Room[];
+  outlines?: MapOutlinePoint[][];
+  blockLines?: Point[][];
   robotPosition: Point | null;
   dockPosition: Point | null;
   currentRoomId?: string | null;

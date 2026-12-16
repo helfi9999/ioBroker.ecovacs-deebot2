@@ -1492,3 +1492,505 @@ for (const deviceClass of ["ilt3k8", "lwmdoj"]) {
     assert.equal(ready, 1);
   });
 }
+
+
+for (const mode of ["invalid-rows", "wrong-id", "valid"]) {
+  void test(`V2 safe diagnostic report: ${mode}`, async () => {
+    const Protocol = ecovacsRequire("./library/950type/ecovacsMQTT_JSON");
+    const VacBot = ecovacsRequire("./library/950type_v2/vacBot");
+    const bot = Object.create(VacBot.prototype);
+
+    bot.deviceClass = "02qwum";
+    bot.createMapDataObject = true;
+    bot.mapDataObject = [{ mapID: "123", mapSpotAreas: [] }];
+    bot.mapDataObjectQueue = [
+      { type: "GetSpotAreas", mapID: "123" },
+    ];
+
+    const protocol = Object.create(Protocol.prototype);
+    protocol.vacBot = bot;
+
+    const reports: string[] = [];
+
+    protocol.emitMessage = (event: string, value: any) => {
+      if (event === "MapSetV2Diagnostic") reports.push(value);
+    };
+
+    await protocol.handleMessagePayload("MapSet_V2", {
+      mid: mode === "wrong-id" ? "999" : "123",
+      type: "ar",
+      subsets: mode === "invalid-rows"
+        ? [{ mssid: "1", name: "PrivateRoomName" }]
+        : [["1", "PrivateRoomName"]],
+    });
+
+    assert.equal(reports.length, 1);
+    const report = reports[0];
+
+    assert.ok(!report.includes("PrivateRoomName"));
+
+    if (mode === "invalid-rows") {
+      assert.match(report, /result=invalid-rows/);
+      assert.match(report, /objectRows=1/);
+      assert.match(report, /route=parser-rejected/);
+    } else if (mode === "wrong-id") {
+      assert.match(report, /result=accepted/);
+      assert.match(report, /route=no-matching-request/);
+    } else {
+      assert.match(report, /result=accepted/);
+      assert.match(report, /idMatch=yes/);
+      assert.match(report, /route=eligible/);
+    }
+  });
+}
+
+for (const model of [
+  "02qwum", "9eamof", "k8qkc7",
+  "ilt3k8", "lwmdoj", "legacy",
+]) {
+  void test(
+    `Partial map inventory is published before room requests: ${model}`,
+    async () => {
+      const VacBot = ecovacsRequire("./library/vacBot");
+      const bot = Object.create(VacBot.prototype);
+
+      bot.deviceClass = model;
+      bot.mapDataObject = null;
+      bot.mapDataObjectQueue = [];
+      bot.createMapImage = false;
+      bot.createMapImageOnly = false;
+
+      const events: string[] = [];
+      const requests: string[] = [];
+
+      bot.ecovacs = {
+        emit: (event: string, value: any) => {
+          events.push(event);
+
+          if (event === "MapDataPartial") {
+            assert.equal(value.length, 2);
+            assert.equal(value[0].mapID, "123");
+            assert.equal(value[1].mapID, "456");
+            assert.equal(value[0].mapSpotAreas, undefined);
+            assert.equal(value[1].mapSpotAreas, undefined);
+            assert.equal(requests.length, 0);
+          }
+        },
+      };
+
+      const geometryRequests: string[] = [];
+
+      bot.run = (
+        command: string,
+        mapID: string,
+        type?: string,
+      ) => {
+        assert.equal(bot.mapDataObjectQueue.length, 2);
+
+        if (command === "GetMapInfo_V2") {
+          assert.equal(type, "0");
+          geometryRequests.push(mapID);
+          return;
+        }
+
+        assert.equal(command, "GetSpotAreas");
+        requests.push(mapID);
+      };
+
+      await bot.handleMapsEvent({
+        maps: ["123", "456"].map(mapID => ({
+          mapID,
+          toJSON: () => ({ mapID, mapSpotAreas: [] }),
+        })),
+      });
+
+      assert.deepEqual(requests, ["123", "456"]);
+
+      assert.deepEqual(
+        geometryRequests,
+        model === "legacy" ? [] : ["123", "456"],
+      );
+
+      assert.deepEqual(
+        events,
+        model === "legacy" ? [] : ["MapDataPartial"],
+      );
+    },
+  );
+}
+
+
+const mapZlib = require("node:zlib");
+const supportsMapZstd =
+  typeof mapZlib.zstdCompressSync === "function" &&
+  typeof mapZlib.zstdDecompressSync === "function";
+
+void test(
+  "ZSTD map decoder preserves binary data",
+  { skip: !supportsMapZstd },
+  async () => {
+    const template = ecovacsRequire("./library/mapTemplate");
+    const original = Buffer.from([0, 1, 127, 128, 254, 255]);
+    const compressed = mapZlib.zstdCompressSync(original);
+    const diagnostic: Record<string, unknown> = {};
+
+    const result = await template.mapPieceToIntArray(
+      compressed.toString("base64"),
+      diagnostic,
+    );
+
+    assert.deepEqual(Buffer.from(result), original);
+    assert.equal(diagnostic.compression, "zstd");
+  },
+);
+
+for (const model of ["02qwum", "ilt3k8"]) {
+  void test(
+    `ZSTD V2 room list is decoded: ${model}`,
+    { skip: !supportsMapZstd },
+    async () => {
+      const VacBot = ecovacsRequire("./library/950type_v2/vacBot");
+      const bot = Object.create(VacBot.prototype);
+      bot.deviceClass = model;
+
+      const rooms = [
+        ["1", "TestRoomA", 1, "2", 0, 100, 200],
+        ["2", "TestRoomB", 2, "1", 1, 300, 400],
+      ];
+
+      const compressed = mapZlib.zstdCompressSync(
+        Buffer.from(JSON.stringify(rooms)),
+      );
+
+      const diagnostic: Record<string, unknown> = {};
+
+      const result = await bot.handleMapSet_V2({
+        mid: "123",
+        type: "ar",
+        subsets: compressed.toString("base64"),
+      }, diagnostic);
+
+      assert.equal(result.mid, "123");
+      assert.equal(result.subsets.length, 2);
+      assert.equal(result.subsets[0].mssid, "1");
+      assert.equal(result.subsets[0].name, "TestRoomA");
+      assert.equal(result.subsets[1].mssid, "2");
+      assert.equal(diagnostic.compression, "zstd");
+      assert.equal(diagnostic.result, "accepted");
+    },
+  );
+}
+
+void test(
+  "Invalid ZSTD map response is rejected safely",
+  { skip: !supportsMapZstd },
+  async () => {
+    const VacBot = ecovacsRequire("./library/950type_v2/vacBot");
+    const bot = Object.create(VacBot.prototype);
+    const diagnostic: Record<string, unknown> = {};
+
+    bot.deviceClass = "02qwum";
+    bot.mapSet_V2 = { mid: "old", subsets: [] };
+
+    const invalid = Buffer.from([
+      0x28, 0xb5, 0x2f, 0xfd, 0xff,
+    ]).toString("base64");
+
+    const result = await bot.handleMapSet_V2({
+      mid: "123",
+      type: "ar",
+      subsets: invalid,
+    }, diagnostic);
+
+    assert.equal(result, null);
+    assert.equal(bot.mapSet_V2, null);
+    assert.equal(diagnostic.compression, "zstd");
+    assert.equal(diagnostic.result, "decompression-failed");
+  },
+);
+
+void test(
+  "ZSTD non-JSON room response is rejected safely",
+  { skip: !supportsMapZstd },
+  async () => {
+    const VacBot = ecovacsRequire("./library/950type_v2/vacBot");
+    const bot = Object.create(VacBot.prototype);
+    const diagnostic: Record<string, unknown> = {};
+
+    const compressed = mapZlib.zstdCompressSync(
+      Buffer.from("not valid JSON"),
+    );
+
+    const result = await bot.handleMapSet_V2({
+      mid: "123",
+      type: "ar",
+      subsets: compressed.toString("base64"),
+    }, diagnostic);
+
+    assert.equal(result, null);
+    assert.equal(diagnostic.compression, "zstd");
+    assert.equal(diagnostic.result, "json-parse-failed");
+  },
+);
+
+
+async function decodeTestGeometry(layers: unknown) {
+  const template = ecovacsRequire("./library/mapTemplate");
+
+  const encoded = mapZlib.zstdCompressSync(
+    Buffer.from(JSON.stringify(layers)),
+  ).toString("base64");
+
+  const diagnostic: Record<string, unknown> = {};
+
+  const geometry = await template.decodeV2MapGeometry(
+    encoded,
+    diagnostic,
+  );
+
+  return { geometry, diagnostic };
+}
+
+void test(
+  "V2 contour decoder preserves room IDs",
+  { skip: !supportsMapZstd },
+  async () => {
+    const { geometry, diagnostic } = await decodeTestGeometry([
+      ["2", "17;-100,0;100,0;100,200;-100,200"],
+    ]);
+
+    assert.equal(diagnostic.geometry, "accepted");
+
+    assert.deepEqual(geometry.rooms, [{
+      id: "17",
+      points: [
+        { x: -100, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 200 },
+        { x: -100, y: 200 },
+      ],
+    }]);
+  },
+);
+
+void test(
+  "V2 contour decoder preserves disconnected outline segments",
+  { skip: !supportsMapZstd },
+  async () => {
+    const { geometry } = await decodeTestGeometry([
+      ["1", "5;0,0,1;100,0,1;200,200,3-1-0;300,200,1"],
+    ]);
+
+    assert.equal(geometry.outlines.length, 1);
+    assert.equal(geometry.outlines[0].points[2].connected, false);
+    assert.equal(geometry.outlines[0].points[3].connected, true);
+  },
+);
+
+void test(
+  "V2 contour decoder keeps separate room geometries",
+  { skip: !supportsMapZstd },
+  async () => {
+    const { geometry, diagnostic } = await decodeTestGeometry([
+      ["2",
+        "1;0,0;100,0;100,100",
+        "2;200,0;300,0;300,100",
+      ],
+    ]);
+
+    assert.equal(diagnostic.rooms, 2);
+    assert.deepEqual(
+      geometry.rooms.map((room: any) => room.id),
+      ["1", "2"],
+    );
+  },
+);
+
+void test(
+  "V2 contour decoder ignores unknown layers",
+  { skip: !supportsMapZstd },
+  async () => {
+    const { geometry, diagnostic } = await decodeTestGeometry([
+      ["5", "unknown"],
+      ["2", "1;0,0;100,0;100,100"],
+    ]);
+
+    assert.equal(diagnostic.unknownLayers, 1);
+    assert.equal(geometry.rooms.length, 1);
+  },
+);
+
+for (const invalid of [
+  "1;0,0;100,0;invalid,100",
+  "1;0,0;100,0;,100",
+  "1;0,0;100,0;Infinity,100",
+  "1;0,0;100,0",
+  "1;0,0;0,0;0,0",
+]) {
+  void test(
+    `V2 contour rejects invalid geometry: ${invalid}`,
+    { skip: !supportsMapZstd },
+    async () => {
+      const { geometry, diagnostic } = await decodeTestGeometry([
+        ["2", invalid],
+      ]);
+
+      assert.equal(geometry, null);
+      assert.equal(diagnostic.geometry, "invalid-entries");
+    },
+  );
+}
+
+void test(
+  "V2 contour decoder rejects empty geometry",
+  { skip: !supportsMapZstd },
+  async () => {
+    const { geometry, diagnostic } = await decodeTestGeometry([]);
+
+    assert.equal(geometry, null);
+    assert.equal(diagnostic.geometry, "no-geometry");
+  },
+);
+
+
+for (const model of ["02qwum", "ilt3k8"]) {
+  void test(
+    `V2 MQTT geometry is decoded: ${model}`,
+    { skip: !supportsMapZstd },
+    async () => {
+      const Protocol = ecovacsRequire(
+        "./library/950type/ecovacsMQTT_JSON",
+      );
+      const VacBot = ecovacsRequire(
+        "./library/950type_v2/vacBot",
+      );
+
+      const bot = Object.create(VacBot.prototype);
+      bot.deviceClass = model;
+
+      const protocol = Object.create(Protocol.prototype);
+      protocol.vacBot = bot;
+
+      const events: Array<[string, any]> = [];
+
+      protocol.emitMessage = (event: string, value: any) => {
+        events.push([event, value]);
+      };
+
+      const info = mapZlib.zstdCompressSync(
+        Buffer.from(JSON.stringify([
+          ["2", "17;-100,0;100,0;100,200;-100,200"],
+        ])),
+      ).toString("base64");
+
+      await protocol.handleMessagePayload("MapInfo_V2", {
+        mid: "123",
+        using: 1,
+        outlineVer: "1",
+        info,
+      });
+
+      const event = events.find(
+        ([name]) => name === "MapGeometryV2",
+      );
+
+      assert.ok(event);
+      assert.equal(event[1].mapID, "123");
+      assert.equal(event[1].geometry.rooms[0].id, "17");
+      assert.equal(event[1].geometry.rooms[0].points.length, 4);
+      assert.equal(bot.currentMapMID, "123");
+
+      const diagnostic = events.find(
+        ([name]) => name === "MapGeometryV2Diagnostic",
+      );
+
+      assert.ok(diagnostic);
+      assert.match(diagnostic[1], /geometry=accepted/);
+      assert.ok(!diagnostic[1].includes(info));
+    },
+  );
+}
+
+void test("Inactive V2 map does not replace active map ID", () => {
+  const VacBot = ecovacsRequire("./library/950type_v2/vacBot");
+  const bot = Object.create(VacBot.prototype);
+
+  bot.deviceClass = "02qwum";
+  bot.currentMapMID = "123";
+
+  bot.handleMapInfoV2({
+    mid: "456",
+    using: 0,
+    outlineVer: "1",
+  });
+
+  assert.equal(bot.currentMapMID, "123");
+});
+
+void test("Unsupported V2 outline version is not decoded", async () => {
+  const Protocol = ecovacsRequire(
+    "./library/950type/ecovacsMQTT_JSON",
+  );
+  const VacBot = ecovacsRequire("./library/950type_v2/vacBot");
+
+  const bot = Object.create(VacBot.prototype);
+  bot.deviceClass = "02qwum";
+
+  const protocol = Object.create(Protocol.prototype);
+  protocol.vacBot = bot;
+
+  const events: Array<[string, any]> = [];
+
+  protocol.emitMessage = (event: string, value: any) => {
+    events.push([event, value]);
+  };
+
+  await protocol.handleMessagePayload("MapInfo_V2", {
+    mid: "123",
+    using: 1,
+    outlineVer: "99",
+    info: "invalid",
+  });
+
+  assert.ok(!events.some(
+    ([name]) => name === "MapGeometryV2",
+  ));
+
+  const diagnostic = events.find(
+    ([name]) => name === "MapGeometryV2Diagnostic",
+  );
+
+  assert.ok(diagnostic);
+  assert.match(diagnostic[1], /geometry=unsupported-version/);
+});
+
+
+for (const model of [
+  "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+]) {
+  void test(`V2 contour command dispatch: ${model}`, () => {
+    const VacBot = ecovacsRequire("./library/950type_v2/vacBot");
+    const bot = Object.create(VacBot.prototype);
+
+    bot.deviceClass = model;
+    bot.vacBotCommand = ecovacsRequire("./library/950type/command");
+
+    const sent: any[] = [];
+    bot.sendCommand = (command: unknown) => sent.push(command);
+
+    bot.run("GetMapInfo_V2", "123", "0");
+    bot.run("GetMapInfo_V2", "456", "0");
+
+    assert.equal(sent.length, 2);
+
+    for (const command of sent) {
+      assert.equal(command.name.toLowerCase(), "getmapinfo_v2");
+      assert.equal(command.args.type, "0");
+    }
+
+    assert.deepEqual(
+      sent.map(command => String(command.args.mid)),
+      ["123", "456"],
+    );
+  });
+}

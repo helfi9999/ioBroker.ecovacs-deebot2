@@ -6,13 +6,15 @@
  * See THIRD_PARTY_NOTICES.md for upstream components and retained notices.
  */
 
-import type { Point, Room } from "../domain/types";
+import type { Point, Room, MapOutlinePoint } from "../domain/types";
 
 /** Robot map data used to generate an SVG visualization. */
 export interface SvgRenderInput {
   robotId: string;
   mapId: string;
   rooms: Room[];
+  outlines?: MapOutlinePoint[][];
+  blockLines?: Point[][];
   robotPosition: Point | null;
   dockPosition: Point | null;
   currentRoomId?: string | null;
@@ -62,6 +64,8 @@ export class SvgRenderer {
     input = this.flipY(input);
     const points = [
       ...input.rooms.flatMap((room) => room.polygon),
+      ...(input.outlines ?? []).flat(),
+      ...(input.blockLines ?? []).flat(),
       ...(input.robotPosition ? [input.robotPosition] : []),
       ...(input.dockPosition ? [input.dockPosition] : []),
     ];
@@ -115,6 +119,12 @@ export class SvgRenderer {
         this.roomGroup(group, colorIndexes.get(key) ?? 0, options),
       )
       .join("");
+    const outlines = this.mapLines(
+      input.outlines, "map-outline", "#64748b",
+    );
+    const blockLines = this.mapLines(
+      input.blockLines, "map-block-line", "#ef4444",
+    );
     const dock = input.dockPosition
       ? this.dock(input.dockPosition, markerSize)
       : "";
@@ -136,8 +146,23 @@ export class SvgRenderer {
       : "";
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="${this.n(viewX)} ${this.n(viewY)} ${this.n(viewWidth)} ${this.n(viewHeight)}" preserveAspectRatio="xMidYMid meet" style="display:block${svgTouchStyle}" role="img" aria-label="Karte ${this.escape(input.mapId)}" data-robot-id="${this.escape(input.robotId)}" data-map-id="${this.escape(input.mapId)}" data-rotation="${angle}" data-flip-y="true">` +
-      `<g class="map-content" transform="rotate(${angle} ${this.n(centerX)} ${this.n(centerY)})"><g class="rooms">${rooms}</g>${customArea}${trail}<g class="room-labels">${labels}</g><g class="markers">${dock}${robot}</g></g></svg>`
+      `<g class="map-content" transform="rotate(${angle} ${this.n(centerX)} ${this.n(centerY)})"><g class="rooms">${rooms}</g>${outlines}${blockLines}${customArea}${trail}<g class="room-labels">${labels}</g><g class="markers">${dock}${robot}</g></g></svg>`
     );
+  }
+
+  private mapLines(
+    lines: MapOutlinePoint[][] | undefined,
+    className: string,
+    color: string,
+  ): string {
+    return (lines ?? []).map(line => {
+      const path = line.map((point, index) =>
+        (index === 0 || point.connected === false ? "M" : "L") +
+        this.n(point.x) + " " + this.n(point.y),
+      ).join(" ");
+
+      return `<path class="${className}" d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    }).join("");
   }
 
   private roomGroup(
@@ -346,6 +371,12 @@ export class SvgRenderer {
       value ? { x: value.x, y: -value.y } : null;
     return {
       ...input,
+      outlines: input.outlines?.map(line =>
+        line.map(value => ({ ...value, y: -value.y })),
+      ),
+      blockLines: input.blockLines?.map(line =>
+        line.map(value => ({ ...value, y: -value.y })),
+      ),
       robotPosition: point(input.robotPosition),
       dockPosition: point(input.dockPosition),
       rooms: input.rooms.map((room) => ({

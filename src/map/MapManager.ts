@@ -6,6 +6,7 @@
 
 import type {
   MapSnapshot,
+  MapOutlinePoint,
   Point,
   RobotMapSourceUpdate,
   Room,
@@ -24,6 +25,8 @@ export interface MapUpdate {
   isBuilt?: boolean;
   multiMapEnabled?: boolean | null;
   rooms?: Room[];
+  outlines?: MapOutlinePoint[][];
+  blockLines?: Point[][];
   robotPosition?: Point | null;
   dockPosition?: Point | null;
   currentRoomId?: string | null;
@@ -122,7 +125,11 @@ export class MapManager {
                 value.mapIsBuilt === 1 ||
                 value.mapIsBuilt === "1",
           multiMapEnabled: source.multiMapEnabled,
-          rooms,
+          rooms: Array.isArray(value.mapSpotAreas)
+            ? rooms
+            : undefined,
+          outlines: this.parseMapLines(value.mapOutlines),
+          blockLines: this.parseMapLines(value.mapBlockLines),
           robotPosition: isCurrentMap ? source.robotPosition : null,
           dockPosition: isCurrentMap ? source.dockPosition : null,
           currentRoomId: isCurrentMap ? source.currentRoomId : null,
@@ -166,6 +173,12 @@ export class MapManager {
           ? (previous?.multiMapEnabled ?? null)
           : input.multiMapEnabled,
       revision: (previous?.revision ?? 0) + 1,
+      outlines: structuredClone(
+        input.outlines ?? previous?.outlines ?? [],
+      ),
+      blockLines: structuredClone(
+        input.blockLines ?? previous?.blockLines ?? [],
+      ),
       rooms: input.rooms
         ? structuredClone(input.rooms)
         : structuredClone(previous?.rooms ?? []),
@@ -218,6 +231,41 @@ export class MapManager {
       .map((map) => structuredClone(map));
   }
 
+  private parseMapLines(
+    value: unknown,
+  ): MapOutlinePoint[][] | undefined {
+    if (!Array.isArray(value)) return undefined;
+
+    const result: MapOutlinePoint[][] = [];
+
+    for (const rawLine of value) {
+      if (!Array.isArray(rawLine)) return undefined;
+
+      const line: MapOutlinePoint[] = [];
+
+      for (const point of rawLine) {
+        if (
+          !this.isObject(point) ||
+          typeof point.x !== "number" ||
+          typeof point.y !== "number" ||
+          !Number.isFinite(point.x) ||
+          !Number.isFinite(point.y)
+        ) return undefined;
+
+        line.push({
+          x: point.x,
+          y: point.y,
+          connected: point.connected !== false,
+        });
+      }
+
+      if (line.length < 2) return undefined;
+      result.push(line);
+    }
+
+    return result;
+  }
+
   private parsePolygon(value: unknown): Point[] {
     const coordinate = (input: unknown): number | undefined => {
       if (
@@ -239,9 +287,17 @@ export class MapManager {
     };
 
     if (Array.isArray(value)) {
-      return value.flatMap((point) =>
-        this.isObject(point) ? parsePoint(point.x, point.y) : [],
-      );
+      return value.flatMap((point) => {
+        if (Array.isArray(point)) {
+          return point.length === 2
+            ? parsePoint(point[0], point[1])
+            : [];
+        }
+
+        return this.isObject(point)
+          ? parsePoint(point.x, point.y)
+          : [];
+      });
     }
 
     if (typeof value !== "string") {

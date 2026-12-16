@@ -84,6 +84,30 @@ Developer setup and testing instructions are available in [DEVELOPMENT.md](DEVEL
 
 ## Changelog
 
+### 0.10.128-beta.2 (2026-12-16)
+
+- Preserve hardware-confirmed T80 pause, resume and stop support.
+- Preserve hardware-confirmed customWaterAmount support.
+- Ignore invalid classic water level reports.
+- Add privacy-preserving V2 map parser diagnostics.
+- Report decompression, parsing and room-list rejection reasons.
+- Report map request matching and routing decisions.
+- Register map requests before sending them.
+- Publish partial map inventories independently of room details.
+- Preserve existing rooms during partial map updates.
+- Support LZMA and native ZSTD map decompression.
+- Decode version 1 V2 map geometry.
+- Request V2 contours for all supported T80 and X9 models.
+- Merge room geometry using map and room identifiers.
+- Render outlines, block lines and room polygons.
+- Validate robot and charging station coordinates.
+- Preserve floor isolation and support map rotation.
+- Clean up cached geometry and stale floor positions.
+- Add 64 automated regression and integration tests.
+- Validate simulated V2 geometry through SVG and HTML states.
+- Further T80 and X9 map hardware validation required.
+
+
 ### 0.10.128-beta.1 (2026-12-15)
 
 - Experimental T80 OMNI compatibility improvements for issue #13.

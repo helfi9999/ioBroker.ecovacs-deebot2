@@ -593,7 +593,45 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
             }
             case "MapInfo_V2": {
                 try {
+                    const supported =
+                        ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj']
+                            .includes(this.vacBot.deviceClass);
+
                     this.vacBot.handleMapInfoV2(payload);
+
+                    if (supported) {
+                        const diagnostic = {
+                            geometry: 'unsupported-version',
+                            outlines: 0,
+                            rooms: 0
+                        };
+
+                        if (
+                            payload &&
+                            map.mapIdentifiersEqual(payload.mid, payload.mid) &&
+                            String(payload.outlineVer) === '1'
+                        ) {
+                            const template = require('../mapTemplate');
+                            const geometry = await template.decodeV2MapGeometry(
+                                payload.info, diagnostic
+                            );
+
+                            if (geometry) {
+                                this.emitMessage('MapGeometryV2', {
+                                    mapID: payload.mid,
+                                    geometry
+                                });
+                            }
+                        }
+
+                        this.emitMessage(
+                            'MapGeometryV2Diagnostic',
+                            Object.entries(diagnostic)
+                                .map(([key, value]) => key + '=' + value)
+                                .join(' ')
+                        );
+                    }
+
                     this.emitMessage("MapInfo_V2", undefined);
                     const mid = this.vacBot.currentMapMID;
                     if (mid !== null && mid !== undefined &&
@@ -625,7 +663,50 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
                 break;
             }
             case "MapSet_V2": {
-                const mapSet = await this.vacBot.handleMapSet_V2(payload);
+                const diagnostic = {};
+                const mapSet = await this.vacBot.handleMapSet_V2(
+                    payload, diagnostic
+                );
+
+                const supported =
+                    ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj']
+                        .includes(this.vacBot.deviceClass);
+
+                if (supported) {
+                    const queue = Array.isArray(this.vacBot.mapDataObjectQueue)
+                        ? this.vacBot.mapDataObjectQueue
+                        : [];
+
+                    const pending = queue.filter(item =>
+                        item.type === 'GetSpotAreas'
+                    );
+
+                    const matching = mapSet && pending.find(item =>
+                        map.mapIdentifiersEqual(item.mapID, mapSet.mid)
+                    );
+
+                    const type = payload && payload.type;
+                    diagnostic.type = ['ar', 'vw', 'mw'].includes(type)
+                        ? type : type == null ? 'missing' : 'other';
+
+                    diagnostic.pending = pending.length;
+                    diagnostic.idMatch = matching ? 'yes' : 'no';
+
+                    diagnostic.route =
+                        !this.vacBot.createMapDataObject ? 'disabled' :
+                        diagnostic.type !== 'ar' ? 'wrong-type' :
+                        !mapSet ? 'parser-rejected' :
+                        !matching ? 'no-matching-request' :
+                        !map.getMapObject(this.vacBot.mapDataObject, matching.mapID)
+                            ? 'map-not-found' : 'eligible';
+
+                    const details = Object.entries(diagnostic)
+                        .map(([key, value]) => key + '=' + value)
+                        .join(' ');
+
+                    this.emitMessage('MapSetV2Diagnostic', details);
+                }
+
                 this.emitMessage("MapSet_V2", mapSet);
 
                 // Route T80 and X9 V2 room lists into the existing map workflow.

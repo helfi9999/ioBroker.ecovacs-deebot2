@@ -388,3 +388,527 @@ void test("Custom water integration dispatches the correct command", async () =>
     command[0] === "SetWaterLevel" && command[1] === 2
   ));
 });
+
+
+void test("Invalid classic water reports are ignored", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  const received: unknown[][] = [];
+
+  transport.onSettingUpdate((setting, value) => {
+    received.push([setting, value]);
+  });
+
+  for (const value of [
+    0, "0", null, undefined, "", " ", true, -1, 5, 2.5, NaN,
+  ]) {
+    bot.emit("WaterLevel", value);
+  }
+
+  assert.deepEqual(received, []);
+
+  bot.emit("WaterLevel", 2);
+  bot.emit("CustomWaterAmount", 41);
+
+  assert.deepEqual(received, [
+    ["waterLevel", 2],
+    ["customWaterAmount", 41],
+  ]);
+});
+
+
+void test("Partial map data must not cancel map retries", () => {
+  const bot = new EventEmitter() as EventEmitter & {
+    mapDataObjectQueue: Array<{ type: string }>;
+    run: (command: string) => void;
+  };
+
+  const commands: string[] = [];
+  const scheduled: Array<{
+    callback: () => void;
+    delay: number;
+  }> = [];
+
+  const cancelled = new Set<number>();
+
+  bot.mapDataObjectQueue = [{ type: "GetSpotAreas" }];
+  bot.run = (command) => commands.push(command);
+
+  const transport = new VacBotTransport(
+    bot,
+    () => {},
+    {
+      setTimeout: (callback, delay) => {
+        scheduled.push({ callback, delay });
+        return scheduled.length as unknown as ioBroker.Timeout;
+      },
+      clearTimeout: (timer) => {
+        cancelled.add(timer as unknown as number);
+      },
+      setInterval: () => undefined,
+      clearInterval: () => {},
+    },
+  );
+
+  transport.requestMap();
+  assert.equal(scheduled.length, 2);
+
+  bot.emit("MapDataPartial", [{ mapID: "123" }]);
+
+  assert.equal(cancelled.size, 0);
+
+  scheduled[0].callback();
+
+  assert.equal(commands.length, 8);
+
+  bot.mapDataObjectQueue = [];
+
+  bot.emit("MapDataObject", [{
+    mapID: "123",
+    mapSpotAreas: [],
+  }]);
+
+  assert.ok(cancelled.has(2));
+
+  const count = commands.length;
+  scheduled[1].callback();
+  assert.equal(commands.length, count);
+});
+
+
+const testRoomPolygon = [
+  { x: 0, y: 0 },
+  { x: 100, y: 0 },
+  { x: 100, y: 100 },
+  { x: 0, y: 100 },
+];
+
+function createGeometryIntegrationTransport() {
+  const { bot, transport } = createWaterIntegrationTransport();
+
+  const mergedMaps = () =>
+    (transport as unknown as {
+      mergeV2RoomGeometry(): any[];
+    }).mergeV2RoomGeometry();
+
+  const inventory = [
+    {
+      mapID: "123",
+      mapSpotAreas: [{
+        mapSpotAreaID: "17",
+        mapSpotAreaName: "TestRoom",
+      }],
+    },
+    {
+      mapID: "456",
+      mapSpotAreas: [{
+        mapSpotAreaID: "17",
+        mapSpotAreaName: "OtherFloor",
+      }],
+    },
+  ];
+
+  const geometry = {
+    mapID: "123",
+    geometry: {
+      rooms: [{
+        id: "17",
+        points: testRoomPolygon,
+      }],
+    },
+  };
+
+  return { bot, mergedMaps, inventory, geometry };
+}
+
+for (const geometryFirst of [true, false]) {
+  void test(
+    `V2 room geometry merges independently: ${geometryFirst}`,
+    () => {
+      const {
+        bot, mergedMaps, inventory, geometry,
+      } = createGeometryIntegrationTransport();
+
+      if (geometryFirst) {
+        bot.emit("MapGeometryV2", geometry);
+        bot.emit("MapDataObject", inventory);
+      } else {
+        bot.emit("MapDataObject", inventory);
+        bot.emit("MapGeometryV2", geometry);
+      }
+
+      const result = mergedMaps();
+
+      assert.deepEqual(
+        result[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+        testRoomPolygon,
+      );
+
+      assert.equal(
+        result[0].mapSpotAreas[0].mapSpotAreaName,
+        "TestRoom",
+      );
+
+      assert.ok(
+        !("mapSpotAreaBoundaries" in
+          inventory[0].mapSpotAreas[0]),
+      );
+    },
+  );
+}
+
+void test("V2 room geometry remains isolated by floor", () => {
+  const {
+    bot, mergedMaps, inventory, geometry,
+  } = createGeometryIntegrationTransport();
+
+  bot.emit("MapDataObject", inventory);
+  bot.emit("MapGeometryV2", geometry);
+
+  const result = mergedMaps();
+
+  assert.deepEqual(
+    result[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+    testRoomPolygon,
+  );
+
+  assert.equal(
+    result[1].mapSpotAreas[0].mapSpotAreaBoundaries,
+    undefined,
+  );
+});
+
+void test("Unmatched V2 geometry does not create rooms", () => {
+  const {
+    bot, mergedMaps, inventory,
+  } = createGeometryIntegrationTransport();
+
+  bot.emit("MapDataObject", inventory);
+
+  bot.emit("MapGeometryV2", {
+    mapID: "123",
+    geometry: {
+      rooms: [{
+        id: "unknown-room",
+        points: testRoomPolygon,
+      }],
+    },
+  });
+
+  const result = mergedMaps();
+
+  assert.equal(result[0].mapSpotAreas.length, 1);
+  assert.equal(result[0].mapSpotAreas[0].mapSpotAreaID, "17");
+  assert.equal(
+    result[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+    undefined,
+  );
+});
+
+void test("Invalid V2 geometry preserves previous geometry", () => {
+  const {
+    bot, mergedMaps, inventory, geometry,
+  } = createGeometryIntegrationTransport();
+
+  bot.emit("MapDataObject", inventory);
+  bot.emit("MapGeometryV2", geometry);
+
+  bot.emit("MapGeometryV2", {
+    mapID: "123",
+    geometry: {
+      rooms: [{
+        id: "17",
+        points: [
+          { x: null, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 100 },
+        ],
+      }],
+    },
+  });
+
+  assert.deepEqual(
+    mergedMaps()[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+    testRoomPolygon,
+  );
+});
+
+void test("V2 geometry survives partial inventory updates", () => {
+  const {
+    bot, mergedMaps, inventory, geometry,
+  } = createGeometryIntegrationTransport();
+
+  bot.emit("MapGeometryV2", geometry);
+  bot.emit("MapDataPartial", [{ mapID: "123" }]);
+
+  assert.equal(mergedMaps()[0].mapSpotAreas, undefined);
+
+  bot.emit("MapDataObject", inventory);
+
+  assert.deepEqual(
+    mergedMaps()[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+    testRoomPolygon,
+  );
+});
+
+
+import { EventBus } from "../src/events/EventBus";
+import { MapManager } from "../src/map/MapManager";
+import { SvgRenderer } from "../src/map/SvgRenderer";
+
+for (const geometryFirst of [true, false]) {
+  void test(
+    `V2 room geometry reaches SVG renderer: ${geometryFirst}`,
+    () => {
+      const { bot, transport } =
+        createWaterIntegrationTransport();
+
+      const manager = new MapManager(new EventBus());
+      const renderer = new SvgRenderer();
+
+      const rendered = new Map<string, string>();
+
+      transport.onMapUpdate((source) => {
+        for (
+          const update of
+          manager.normalizeEcovacs("v2-test", source)
+        ) {
+          const map = manager.update(update);
+
+          rendered.set(
+            update.mapId,
+            renderer.render({
+              robotId: "v2-test",
+              mapId: update.mapId,
+              rooms: map.rooms,
+              robotPosition: map.robotPosition,
+              dockPosition: map.dockPosition,
+            }),
+          );
+        }
+      });
+
+      const inventory = [
+        {
+          mapID: "123",
+          mapSpotAreas: [{
+            mapSpotAreaID: "17",
+            mapSpotAreaName: "TestRoom",
+          }],
+        },
+        {
+          mapID: "456",
+          mapSpotAreas: [{
+            mapSpotAreaID: "17",
+            mapSpotAreaName: "OtherFloor",
+          }],
+        },
+      ];
+
+      const geometry = {
+        mapID: "123",
+        geometry: {
+          rooms: [{
+            id: "17",
+            points: [
+              { x: 0, y: 0 },
+              { x: 100, y: 0 },
+              { x: 100, y: 100 },
+              { x: 0, y: 100 },
+            ],
+          }],
+        },
+      };
+
+      if (geometryFirst) {
+        bot.emit("MapGeometryV2", geometry);
+        bot.emit("MapDataObject", inventory);
+      } else {
+        bot.emit("MapDataObject", inventory);
+        bot.emit("MapGeometryV2", geometry);
+      }
+
+      const svg = rendered.get("123");
+      assert.ok(svg);
+
+      assert.match(svg, /<svg/);
+      assert.match(svg, /<path data-room-id="17"/);
+      assert.match(svg, /TestRoom/);
+      assert.match(svg, /M0 0 L100 0 L100 -100 L0 -100 Z/);
+      assert.ok(!svg.includes("NaN"));
+
+      const otherFloor = rendered.get("456");
+      assert.ok(otherFloor);
+
+      assert.ok(
+        !otherFloor.includes('<path data-room-id="17"'),
+      );
+    },
+  );
+}
+
+
+void test("V2 outlines reach the map manager without rooms", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  const manager = new MapManager(new EventBus());
+
+  transport.onMapUpdate(source => {
+    for (const update of manager.normalizeEcovacs("test", source)) {
+      manager.update(update);
+    }
+  });
+
+  bot.emit("MapDataPartial", [{ mapID: "123" }]);
+
+  bot.emit("MapGeometryV2", {
+    mapID: "123",
+    geometry: {
+      rooms: [],
+      outlines: [{
+        id: "1",
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 200 },
+        ],
+      }],
+    },
+  });
+
+  const snapshot = manager.get("test", "123");
+  assert.ok(snapshot);
+  assert.equal(snapshot.rooms.length, 0);
+  assert.equal(snapshot.outlines?.length, 1);
+  assert.match(snapshot.svg, /class="map-outline"/);
+});
+
+void test("Missing position coordinates never become zero", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+
+  const received: Array<{
+    robotPosition: unknown;
+    dockPosition: unknown;
+  }> = [];
+
+  transport.onMapUpdate(update => received.push(update));
+
+  for (const value of [
+    { x: null, y: 100 },
+    { x: "", y: 100 },
+    { x: true, y: 100 },
+    { x: 100 },
+    { x: Infinity, y: 0 },
+  ]) {
+    bot.emit("Position", value);
+    bot.emit("ChargingPosition", value);
+
+    assert.equal(received.at(-1)?.robotPosition, null);
+    assert.equal(received.at(-1)?.dockPosition, null);
+  }
+
+  bot.emit("Position", { x: 0, y: -100 });
+  bot.emit("ChargingPosition", { x: "100", y: "0" });
+
+  assert.deepEqual(received.at(-1)?.robotPosition, {
+    x: 0, y: -100,
+  });
+
+  assert.deepEqual(received.at(-1)?.dockPosition, {
+    x: 100, y: 0,
+  });
+});
+
+
+void test("Removed V2 floors lose cached geometry", () => {
+  const {
+    bot, mergedMaps, inventory, geometry,
+  } = createGeometryIntegrationTransport();
+
+  bot.emit("MapDataObject", inventory);
+  bot.emit("MapGeometryV2", geometry);
+
+  assert.deepEqual(
+    mergedMaps()[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+    testRoomPolygon,
+  );
+
+  bot.emit("MapDataObject", [inventory[1]]);
+  bot.emit("MapDataObject", inventory);
+
+  assert.equal(
+    mergedMaps()[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+    undefined,
+  );
+});
+
+void test("Partial inventory does not prune V2 geometry", () => {
+  const {
+    bot, mergedMaps, inventory, geometry,
+  } = createGeometryIntegrationTransport();
+
+  bot.emit("MapDataObject", inventory);
+  bot.emit("MapGeometryV2", geometry);
+  bot.emit("MapDataPartial", [{ mapID: "456" }]);
+  bot.emit("MapDataObject", inventory);
+
+  assert.deepEqual(
+    mergedMaps()[0].mapSpotAreas[0].mapSpotAreaBoundaries,
+    testRoomPolygon,
+  );
+});
+
+void test("Floor changes clear positions from the previous floor", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  const manager = new MapManager(new EventBus());
+
+  transport.onMapUpdate(source => {
+    for (const update of manager.normalizeEcovacs("test", source)) {
+      manager.update(update);
+    }
+  });
+
+  bot.emit("MapDataObject", [
+    { mapID: "123", mapSpotAreas: [] },
+    { mapID: "456", mapSpotAreas: [] },
+  ]);
+
+  bot.emit("CurrentMapMID", "123");
+  bot.emit("Position", { x: 100, y: 200 });
+  bot.emit("ChargingPosition", { x: 300, y: 400 });
+
+  assert.deepEqual(
+    manager.get("test", "123")?.robotPosition,
+    { x: 100, y: 200 },
+  );
+
+  bot.emit("CurrentMapMID", "123");
+
+  assert.deepEqual(
+    manager.get("test", "123")?.robotPosition,
+    { x: 100, y: 200 },
+  );
+
+  bot.emit("CurrentMapMID", "456");
+
+  assert.equal(
+    manager.get("test", "456")?.robotPosition,
+    null,
+  );
+
+  assert.equal(
+    manager.get("test", "456")?.dockPosition,
+    null,
+  );
+
+  bot.emit("Position", { x: 500, y: 600 });
+  bot.emit("ChargingPosition", { x: 700, y: 800 });
+
+  assert.deepEqual(
+    manager.get("test", "456")?.robotPosition,
+    { x: 500, y: 600 },
+  );
+
+  assert.deepEqual(
+    manager.get("test", "456")?.dockPosition,
+    { x: 700, y: 800 },
+  );
+});

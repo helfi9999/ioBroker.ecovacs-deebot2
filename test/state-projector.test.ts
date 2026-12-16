@@ -1164,3 +1164,319 @@ void test("MQTT guard avoids closing an already disconnecting socket", async () 
   assert.equal(closeCount, 0);
   assert.match(warnings.join(" "), /unsubscribe failed.*false/);
 });
+
+
+void test("V2 geometry is projected to ioBroker map states", async () => {
+  const writes = new Map<
+    string,
+    { value: unknown; ack: boolean }
+  >();
+
+  const adapter = {
+    namespace: "ecovacs-deebot2.0",
+    config: {},
+    getStateAsync: (): Promise<null> => Promise.resolve(null),
+    setStateAsync: (
+      id: string,
+      value: unknown,
+      ack: boolean,
+    ): Promise<void> => {
+      writes.set(id, { value, ack });
+      return Promise.resolve();
+    },
+    extendObjectAsync: async () => {},
+  };
+
+  const projector = new StateProjector(
+    adapter as never,
+    new EventBus(),
+  );
+
+  const internal = projector as unknown as {
+    robotObjectIds: Map<string, string>;
+    floorSnapshots: Map<string, Map<string, unknown>>;
+    writeSnapshot(
+      id: string,
+      snapshot: unknown,
+      latest: boolean,
+    ): Promise<void>;
+  };
+
+  internal.robotObjectIds.set("robot", "TestRobot");
+
+  const snapshot = {
+    robotId: "robot",
+    mapId: "ground",
+    revision: 1,
+    isCurrentMap: true,
+    rooms: [],
+    outlines: [[
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+      { x: 400, y: 200 },
+    ]],
+    blockLines: [[
+      { x: 50, y: 50 },
+      { x: 100, y: 100 },
+    ]],
+    robotPosition: { x: 150, y: 100 },
+    dockPosition: { x: 20, y: 20 },
+    svg: "",
+    updatedAt: new Date().toISOString(),
+  };
+
+  internal.floorSnapshots.set(
+    "robot",
+    new Map([["ground", snapshot]]),
+  );
+
+  await internal.writeSnapshot("robot", snapshot, false);
+
+  const base = "devices.TestRobot.map";
+
+  for (const suffix of [
+    "svg",
+    "html",
+    "floors.ground.svg",
+    "floors.ground.html",
+  ]) {
+    const state = writes.get(`${base}.${suffix}`);
+
+    assert.ok(state, `Missing map state: ${suffix}`);
+    assert.equal(state.ack, true);
+    assert.match(String(state.value), /class="map-outline"/);
+    assert.match(String(state.value), /class="map-block-line"/);
+    assert.ok(!String(state.value).includes("NaN"));
+  }
+
+  const stored = JSON.parse(
+    String(writes.get(`${base}.snapshot`)?.value),
+  );
+
+  assert.deepEqual(stored.outlines, snapshot.outlines);
+  assert.deepEqual(stored.blockLines, snapshot.blockLines);
+
+  assert.deepEqual(
+    JSON.parse(String(writes.get(`${base}.robotPosition`)?.value)),
+    snapshot.robotPosition,
+  );
+
+  assert.deepEqual(
+    JSON.parse(String(writes.get(`${base}.dockPosition`)?.value)),
+    snapshot.dockPosition,
+  );
+});
+
+
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { EventEmitter } from "node:events";
+import { MapManager } from "../src/map/MapManager";
+
+const mapIntegrationRequire = createRequire(
+  join(__dirname, "../../vendor/ecovacs-deebot/package.json"),
+);
+
+const integrationZlib = require("node:zlib");
+
+for (const model of ["02qwum", "ilt3k8"]) {
+  for (const geometryFirst of [true, false]) {
+    void test(
+      `V2 compressed geometry reaches ioBroker states: ${model}/${geometryFirst}`,
+      {
+        skip: typeof integrationZlib.zstdCompressSync !== "function",
+      },
+      async () => {
+        const Protocol = mapIntegrationRequire(
+          "./library/950type/ecovacsMQTT_JSON",
+        );
+
+        const VacBot = mapIntegrationRequire(
+          "./library/950type_v2/vacBot",
+        );
+
+        const vendorBot = Object.create(VacBot.prototype);
+        vendorBot.deviceClass = model;
+
+        const bot = Object.assign(new EventEmitter(), {
+          run: () => {},
+          mapDataObjectQueue: [],
+        });
+
+        const transport = new VacBotTransport(
+          bot,
+          undefined,
+          testTimerService,
+        );
+
+        const protocol = Object.create(Protocol.prototype);
+        protocol.vacBot = vendorBot;
+
+        protocol.emitMessage = (
+          event: string,
+          value: unknown,
+        ) => {
+          bot.emit(event, value);
+        };
+
+        const manager = new MapManager(new EventBus());
+
+        transport.onMapUpdate(update => {
+          for (
+            const input of manager.normalizeEcovacs("robot", update)
+          ) {
+            manager.update(input);
+          }
+        });
+
+        const writes = new Map<
+          string,
+          { value: unknown; ack: boolean }
+        >();
+
+        const adapter = {
+          namespace: "ecovacs-deebot2.0",
+          config: {},
+          getStateAsync: async () => null,
+          setStateAsync: async (
+            id: string,
+            value: unknown,
+            ack: boolean,
+          ) => {
+            writes.set(id, { value, ack });
+          },
+          extendObjectAsync: async () => {},
+        };
+
+        const projector = new StateProjector(
+          adapter as never,
+          new EventBus(),
+        );
+
+        const internal = projector as unknown as {
+          robotObjectIds: Map<string, string>;
+          floorSnapshots: Map<string, Map<string, unknown>>;
+          writeSnapshot(
+            id: string,
+            snapshot: unknown,
+            latest: boolean,
+          ): Promise<void>;
+        };
+
+        internal.robotObjectIds.set("robot", "TestRobot");
+
+        const inventory = [
+          {
+            mapID: "123",
+            mapSpotAreas: [{
+              mapSpotAreaID: "17",
+              mapSpotAreaName: "IntegrationRoom",
+            }],
+          },
+          {
+            mapID: "456",
+            mapSpotAreas: [{
+              mapSpotAreaID: "17",
+              mapSpotAreaName: "OtherFloor",
+            }],
+          },
+        ];
+
+        const layers = [
+          ["1", "1;0,0;400,0;400,200;0,200"],
+          ["2", "17;0,0;400,0;400,200;0,200"],
+          ["6", "1;50,50;100,50;100,100"],
+        ];
+
+        const info = integrationZlib.zstdCompressSync(
+          Buffer.from(JSON.stringify(layers)),
+        ).toString("base64");
+
+        const receiveGeometry = async () => {
+          await protocol.handleMessagePayload("MapInfo_V2", {
+            mid: "123",
+            using: 1,
+            outlineVer: "1",
+            info,
+          });
+        };
+
+        bot.emit("CurrentMapMID", "123");
+
+        if (geometryFirst) {
+          await receiveGeometry();
+          bot.emit("MapDataObject", inventory);
+        } else {
+          bot.emit("MapDataObject", inventory);
+          await receiveGeometry();
+        }
+
+        bot.emit("Position", { x: 150, y: 100 });
+        bot.emit("ChargingPosition", { x: 20, y: 20 });
+
+        const snapshot = manager.get("robot", "123");
+        const otherFloor = manager.get("robot", "456");
+
+        assert.ok(snapshot);
+        assert.ok(otherFloor);
+
+        assert.equal(snapshot.rooms.length, 1);
+        assert.equal(snapshot.rooms[0].polygon.length, 4);
+        assert.equal(snapshot.outlines?.length, 1);
+        assert.equal(snapshot.blockLines?.length, 1);
+
+        assert.equal(otherFloor.rooms[0].polygon.length, 0);
+        assert.equal(otherFloor.outlines?.length ?? 0, 0);
+
+        assert.deepEqual(snapshot.robotPosition, {
+          x: 150, y: 100,
+        });
+
+        assert.deepEqual(snapshot.dockPosition, {
+          x: 20, y: 20,
+        });
+
+        internal.floorSnapshots.set(
+          "robot",
+          new Map<string, unknown>([
+            ["123", snapshot],
+            ["456", otherFloor],
+          ]),
+        );
+
+        await internal.writeSnapshot("robot", snapshot, false);
+
+        const base = "devices.TestRobot.map";
+
+        for (const suffix of [
+          "svg",
+          "html",
+          "floors.123.svg",
+          "floors.123.html",
+        ]) {
+          const state = writes.get(`${base}.${suffix}`);
+
+          assert.ok(state, `Missing map state: ${suffix}`);
+          assert.equal(state.ack, true);
+
+          const rendered = String(state.value);
+
+          assert.match(rendered, /class="map-outline"/);
+          assert.match(rendered, /class="map-block-line"/);
+          assert.match(rendered, /data-room-id="17"/);
+          assert.match(rendered, /IntegrationRoom/);
+          assert.ok(!rendered.includes("NaN"));
+          assert.ok(!rendered.includes("OtherFloor"));
+        }
+
+        const stored = JSON.parse(
+          String(writes.get(`${base}.snapshot`)?.value),
+        );
+
+        assert.deepEqual(stored.outlines, snapshot.outlines);
+        assert.deepEqual(stored.blockLines, snapshot.blockLines);
+        assert.deepEqual(stored.rooms, snapshot.rooms);
+      },
+    );
+  }
+}

@@ -443,3 +443,124 @@ void test("live cleaning trail follows map coordinates", () => {
   assert.ok(labelsIndex < markerIndex);
   assert.match(svg, /pointer-events="none">Wohnzimmer<\/text>/);
 });
+
+
+void test("V2 outlines render without room metadata", () => {
+  const svg = new SvgRenderer().render({
+    robotId: "test",
+    mapId: "123",
+    rooms: [],
+    robotPosition: null,
+    dockPosition: null,
+    outlines: [[
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 200 },
+    ]],
+  });
+
+  assert.match(svg, /class="map-outline"/);
+  assert.match(svg, /M0 0 L100 0 L100 -200/);
+  assert.ok(!svg.includes("Keine Kartendaten"));
+  assert.ok(!svg.includes("data-room-id="));
+});
+
+void test("V2 outlines preserve disconnected segments", () => {
+  const svg = new SvgRenderer().render({
+    robotId: "test",
+    mapId: "123",
+    rooms: [],
+    robotPosition: null,
+    dockPosition: null,
+    outlines: [[
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 200, y: 100, connected: false },
+      { x: 300, y: 100 },
+    ]],
+  });
+
+  assert.match(svg, /M0 0 L100 0 M200 -100 L300 -100/);
+});
+
+void test("V2 block lines are not interactive rooms", () => {
+  const svg = new SvgRenderer().render({
+    robotId: "test",
+    mapId: "123",
+    rooms: [],
+    robotPosition: null,
+    dockPosition: null,
+    blockLines: [[
+      { x: 0, y: 0 },
+      { x: 100, y: 100 },
+    ]],
+  });
+
+  assert.match(svg, /class="map-block-line"/);
+  assert.match(svg, /pointer-events="none"/);
+  assert.ok(!svg.includes("data-room-id="));
+});
+
+
+for (const rotation of [0, 90, 180, 270]) {
+  void test(
+    `V2 outlines rotate with map content: ${rotation}`,
+    () => {
+      const renderer = new SvgRenderer();
+
+      const input = {
+        robotId: "test",
+        mapId: "123",
+        rooms: [],
+        robotPosition: null,
+        dockPosition: null,
+        outlines: [[
+          { x: 0, y: 0 },
+          { x: 400, y: 0 },
+          { x: 400, y: 200 },
+          { x: 0, y: 200, connected: false },
+        ]],
+        blockLines: [[
+          { x: 50, y: 50 },
+          { x: 100, y: 100 },
+        ]],
+      };
+
+      const original = JSON.stringify(input);
+      const svg = renderer.render(input, rotation);
+
+      assert.ok(svg.includes(`data-rotation="${rotation}"`));
+
+      const group = svg.indexOf(
+        `class="map-content" transform="rotate(${rotation} `,
+      );
+
+      const outline = svg.indexOf('class="map-outline"');
+      const blockLine = svg.indexOf('class="map-block-line"');
+      const markers = svg.indexOf('class="markers"');
+
+      assert.ok(group >= 0);
+      assert.ok(outline > group);
+      assert.ok(blockLine > outline);
+      assert.ok(markers > blockLine);
+
+      assert.match(svg, /M0 0 L400 0 L400 -200 M0 -200/);
+      assert.match(svg, /M50 -50 L100 -100/);
+
+      const viewBox = svg.match(/viewBox="([^"]+)"/);
+      assert.ok(viewBox);
+
+      const [, , width, height] =
+        viewBox[1].split(" ").map(Number);
+
+      if (rotation === 90 || rotation === 270) {
+        assert.ok(height > width);
+      } else {
+        assert.ok(width > height);
+      }
+
+      assert.ok(!svg.includes("NaN"));
+      assert.equal(JSON.stringify(input), original);
+    },
+  );
+}

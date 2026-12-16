@@ -256,11 +256,12 @@ class VacBot {
     async handleMapsEvent(mapsData) {
         if (!this.mapDataObject) {
             this.mapDataObject = [];
+            const mapRequests = [];
             for (const m in mapsData['maps']) {
                 if (Object.prototype.hasOwnProperty.call(mapsData['maps'], m)) {
                     const mapID = mapsData['maps'][m]['mapID'];
                     this.mapDataObject.push(mapsData['maps'][m].toJSON());
-                    this.run('GetSpotAreas', mapID);
+                    mapRequests.push(mapID);
                     this.mapDataObjectQueue.push({
                         'type': 'GetSpotAreas',
                         'mapID': mapID
@@ -273,6 +274,34 @@ class VacBot {
                     }
                 }
             }
+
+            if (
+                !this.createMapImageOnly &&
+                this.mapDataObject.length > 0 &&
+                ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj']
+                    .includes(this.deviceClass)
+            ) {
+                this.ecovacs.emit(
+                    'MapDataPartial',
+                    this.mapDataObject.map(item => {
+                        const partial = { ...item };
+                        delete partial.mapSpotAreas;
+                        return partial;
+                    })
+                );
+            }
+
+            const requestV2Geometry =
+                ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj']
+                    .includes(this.deviceClass);
+
+            for (const mapID of mapRequests) {
+                this.run('GetSpotAreas', mapID);
+
+                if (requestV2Geometry) {
+                    this.run('GetMapInfo_V2', mapID, '0');
+                }
+            }
         }
     }
 
@@ -283,6 +312,7 @@ class VacBot {
      */
     async handleMapSpotAreasEvent(spotAreasObject) {
         const mapID = spotAreasObject['mapID'];
+        const roomRequests = [];
         const mapObject = map.getMapObject(this.mapDataObject, mapID);
         if (mapObject) {
             mapObject['mapSpotAreas'] = [];
@@ -291,7 +321,7 @@ class VacBot {
                     const mapSpotAreaData = spotAreasObject['mapSpotAreas'][s];
                     const mapSpotAreaID = mapSpotAreaData['mapSpotAreaID'];
                     mapObject['mapSpotAreas'].push(mapSpotAreaData.toJSON());
-                    this.run('GetSpotAreaInfo', mapID, mapSpotAreaID);
+                    roomRequests.push(mapSpotAreaID);
                     this.mapDataObjectQueue.push({
                         'type': 'GetSpotAreaInfo',
                         'mapID': mapID,
@@ -304,11 +334,16 @@ class VacBot {
             return !((map.mapIdentifiersEqual(item.mapID, mapID)) && (item.type === 'GetSpotAreas'));
         });
 
-        this.run('GetVirtualBoundaries', mapID);
         this.mapDataObjectQueue.push({
             'type': 'GetVirtualBoundaries',
             'mapID': mapID
         });
+
+        for (const roomID of roomRequests) {
+            this.run('GetSpotAreaInfo', mapID, roomID);
+        }
+
+        this.run('GetVirtualBoundaries', mapID);
         // T80 and X9 room metadata can be used even if optional detail replies are missing.
         if (this.timerService &&
             ['02qwum', '9eamof', 'k8qkc7', 'ilt3k8', 'lwmdoj'].includes(this.deviceClass)) {
