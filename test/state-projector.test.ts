@@ -1480,3 +1480,437 @@ for (const model of ["02qwum", "ilt3k8"]) {
     );
   }
 }
+
+
+void test("Concurrent map projections wait for floor creation", async () => {
+  const projector = new StateProjector(
+    { namespace: "ecovacs-deebot2.0", config: {} } as never,
+    new EventBus(),
+  );
+
+  const internal = projector as unknown as {
+    robotObjectIds: Map<string, string>;
+    setMapSnapshot(id: string, snapshot: unknown): Promise<void>;
+    writeFloorSnapshot(): Promise<void>;
+    mapProjectionQueues: Map<string, Promise<void>>;
+  };
+
+  internal.robotObjectIds.set("robot", "TestRobot");
+
+  let release!: () => void;
+  let entered!: () => void;
+
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+
+  const started = new Promise<void>(resolve => {
+    entered = resolve;
+  });
+
+  let writes = 0;
+
+  internal.writeFloorSnapshot = async () => {
+    writes++;
+    entered();
+    await gate;
+  };
+
+  const snapshot = {
+    robotId: "robot",
+    mapId: "123",
+    mapName: "Test floor",
+    isCurrentMap: false,
+    rooms: [],
+  };
+
+  const first = internal.setMapSnapshot("robot", { ...snapshot });
+  await started;
+
+  let secondFinished = false;
+
+  const second = internal
+    .setMapSnapshot("robot", { ...snapshot })
+    .then(() => {
+      secondFinished = true;
+    });
+
+  await new Promise<void>(resolve => setImmediate(resolve));
+
+  try {
+    assert.equal(writes, 1);
+    assert.equal(secondFinished, false);
+  } finally {
+    release();
+    await Promise.all([first, second]);
+  }
+
+  assert.equal(writes, 1);
+  assert.equal(secondFinished, true);
+  assert.equal(internal.mapProjectionQueues.size, 0);
+});
+
+void test("Failed floor creation can be retried", async () => {
+  const projector = new StateProjector(
+    { namespace: "ecovacs-deebot2.0", config: {} } as never,
+    new EventBus(),
+  );
+
+  const internal = projector as unknown as {
+    robotObjectIds: Map<string, string>;
+    setMapSnapshot(id: string, snapshot: unknown): Promise<void>;
+    writeFloorSnapshot(): Promise<void>;
+    mapProjectionQueues: Map<string, Promise<void>>;
+  };
+
+  internal.robotObjectIds.set("robot", "TestRobot");
+
+  let attempts = 0;
+
+  internal.writeFloorSnapshot = async () => {
+    attempts++;
+
+    if (attempts === 1) {
+      throw new Error("Simulated floor creation failure");
+    }
+  };
+
+  const snapshot = {
+    robotId: "robot",
+    mapId: "123",
+    mapName: "Test floor",
+    isCurrentMap: false,
+    rooms: [],
+  };
+
+  await assert.rejects(
+    internal.setMapSnapshot("robot", { ...snapshot }),
+    /Simulated floor creation failure/,
+  );
+
+  await internal.setMapSnapshot("robot", { ...snapshot });
+  await internal.setMapSnapshot("robot", { ...snapshot });
+
+  assert.equal(attempts, 2);
+  assert.equal(internal.mapProjectionQueues.size, 0);
+});
+
+
+void test("Cleaning status aliases remain consistent", () => {
+  const projector = new StateProjector(
+    {} as never,
+    new EventBus(),
+  );
+
+  const internal = projector as unknown as {
+    classifyStatus(status: string): string;
+  };
+
+  for (const status of [
+    "auto",
+    "spot_area",
+    "freeClean",
+    "qcClean",
+    "sweep",
+    "sweeping",
+    "mop",
+    "mopping",
+    "entrust",
+  ]) {
+    assert.equal(
+      internal.classifyStatus(status),
+      "cleaning",
+      status,
+    );
+  }
+});
+
+void test("Cleaning status aliases preserve terminal states", () => {
+  const projector = new StateProjector(
+    {} as never,
+    new EventBus(),
+  );
+
+  const internal = projector as unknown as {
+    classifyStatus(status: string): string;
+  };
+
+  for (const [status, expected] of [
+    ["charging", "charging"],
+    ["returning", "returning"],
+    ["idle", "idle"],
+    ["paused", "paused"],
+    ["washing", "washing"],
+    ["drying", "drying"],
+    ["autoEmpty", "emptying"],
+    ["unknown", "unknown"],
+  ]) {
+    assert.equal(
+      internal.classifyStatus(status),
+      expected,
+      status,
+    );
+  }
+});
+
+void test("Cleaning aliases activate position polling", () => {
+  const transport = Object.create(
+    VacBotTransport.prototype,
+  ) as {
+    emitStatus(value: unknown, source: string): void;
+    startPositionPolling(): void;
+    schedulePositionPollingStop(): void;
+    statusListeners: Array<
+      (status: string, source: string) => void
+    >;
+  };
+
+  let starts = 0;
+  let stops = 0;
+  const reports: string[] = [];
+
+  transport.startPositionPolling = () => {
+    starts++;
+  };
+
+  transport.schedulePositionPollingStop = () => {
+    stops++;
+  };
+
+  transport.statusListeners = [
+    status => reports.push(status),
+  ];
+
+  const active = [
+    "sweep",
+    "sweeping",
+    "mop",
+    "mopping",
+    "entrust",
+    "auto",
+    "freeClean",
+  ];
+
+  for (const status of active) {
+    transport.emitStatus(status, "clean");
+  }
+
+  assert.equal(starts, active.length);
+  assert.deepEqual(reports, active);
+  assert.equal(stops, 0);
+
+  transport.emitStatus("idle", "clean");
+  transport.emitStatus("charging", "charge");
+
+  assert.equal(starts, active.length);
+  assert.equal(stops, 2);
+});
+
+
+for (const active of [true, false]) {
+  void test(
+    `Driving trail never connects different floors: active=${active}`,
+    async () => {
+      const projector = new StateProjector(
+        {} as never,
+        new EventBus(),
+      );
+
+      const internal = projector as unknown as {
+        robotObjectIds: Map<string, string>;
+        latestSnapshots: Map<string, unknown>;
+        cleaningActive: Set<string>;
+        trails: Map<string, { x: number; y: number }[]>;
+        setMapSnapshot(id: string, snapshot: unknown): Promise<void>;
+        writeFloorSnapshot(): Promise<void>;
+        writeSnapshot(): Promise<void>;
+      };
+
+      internal.robotObjectIds.set("robot", "TestRobot");
+
+      internal.writeFloorSnapshot = async () => {};
+      internal.writeSnapshot = async () => {};
+
+      const snapshot = {
+        robotId: "robot",
+        mapId: "ground",
+        rooms: [],
+        isCurrentMap: true,
+        robotPosition: { x: 100, y: 200 },
+      };
+
+      internal.latestSnapshots.set("robot", snapshot);
+      internal.trails.set("robot", [
+        { x: 10, y: 20 },
+        { x: 30, y: 40 },
+      ]);
+
+      if (active) {
+        internal.cleaningActive.add("robot");
+      }
+
+      await internal.setMapSnapshot("robot", {
+        ...snapshot,
+        mapId: "upper",
+        robotPosition: { x: 500, y: 600 },
+      });
+
+      assert.deepEqual(
+        internal.trails.get("robot") ?? [],
+        active ? [{ x: 500, y: 600 }] : [],
+      );
+
+      if (active) {
+        await internal.setMapSnapshot("robot", {
+          ...snapshot,
+          mapId: "upper",
+          robotPosition: { x: 550, y: 650 },
+        });
+
+        assert.deepEqual(internal.trails.get("robot"), [
+          { x: 500, y: 600 },
+          { x: 550, y: 650 },
+        ]);
+      }
+    },
+  );
+}
+
+void test("Viewing another floor hides the current driving trail", () => {
+  const projector = new StateProjector(
+    {} as never,
+    new EventBus(),
+  );
+
+  const internal = projector as unknown as {
+    latestSnapshots: Map<string, unknown>;
+    trails: Map<string, { x: number; y: number }[]>;
+    trailForMap(
+      id: string,
+      mapId: string,
+    ): { x: number; y: number }[] | undefined;
+  };
+
+  const points = [
+    { x: 10, y: 20 },
+    { x: 30, y: 40 },
+  ];
+
+  internal.latestSnapshots.set("robot", { mapId: "ground" });
+  internal.trails.set("robot", points);
+
+  assert.deepEqual(
+    internal.trailForMap("robot", "ground"),
+    points,
+  );
+
+  assert.equal(
+    internal.trailForMap("robot", "upper"),
+    undefined,
+  );
+
+  assert.deepEqual(internal.trails.get("robot"), points);
+});
+
+
+void test("Status diagnostics report categories without private data", () => {
+  const messages: string[] = [];
+
+  const projector = new StateProjector(
+    {
+      config: { mapDiagnosticsEnabled: true },
+      log: {
+        info: (message: string) => messages.push(message),
+      },
+    } as never,
+    new EventBus(),
+  );
+
+  const internal = projector as unknown as {
+    cleaningActive: Set<string>;
+    terminalStatuses: Set<string>;
+    trails: Map<string, { x: number; y: number }[]>;
+    logStatusDiagnostic(
+      id: string,
+      event: string,
+      classification: string,
+    ): void;
+  };
+
+  const id = "private-robot-identifier";
+
+  internal.cleaningActive.add(id);
+  internal.terminalStatuses.add(id);
+
+  internal.trails.set(id, [
+    { x: 12345, y: 67890 },
+    { x: 54321, y: 98765 },
+  ]);
+
+  internal.logStatusDiagnostic(
+    id,
+    "StatusDockBlocked",
+    "cleaning",
+  );
+
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /event=StatusDockBlocked/);
+  assert.match(messages[0], /category=cleaning/);
+  assert.match(messages[0], /active=true/);
+  assert.match(messages[0], /terminal=true/);
+  assert.match(messages[0], /trailPoints=2/);
+
+  assert.ok(!messages[0].includes(id));
+  assert.ok(!messages[0].includes("12345"));
+  assert.ok(!messages[0].includes("67890"));
+
+  internal.logStatusDiagnostic(
+    id,
+    "StatusInputDiagnostic",
+    "private-unrecognized-value",
+  );
+
+  assert.match(messages[1], /category=other/);
+  assert.ok(!messages[1].includes("private-unrecognized-value"));
+});
+
+void test("Status diagnostics remain disabled by default", () => {
+  const messages: string[] = [];
+  const previous = process.env.ECOVACS_MAP_DIAGNOSTICS;
+
+  delete process.env.ECOVACS_MAP_DIAGNOSTICS;
+
+  try {
+    const projector = new StateProjector(
+      {
+        config: { mapDiagnosticsEnabled: false },
+        log: {
+          info: (message: string) => messages.push(message),
+        },
+      } as never,
+      new EventBus(),
+    );
+
+    const internal = projector as unknown as {
+      logStatusDiagnostic(
+        id: string,
+        event: string,
+        classification: string,
+      ): void;
+    };
+
+    internal.logStatusDiagnostic(
+      "robot",
+      "StatusInputDiagnostic",
+      "cleaning",
+    );
+
+    assert.deepEqual(messages, []);
+  } finally {
+    if (previous === undefined) {
+      delete process.env.ECOVACS_MAP_DIAGNOSTICS;
+    } else {
+      process.env.ECOVACS_MAP_DIAGNOSTICS = previous;
+    }
+  }
+});

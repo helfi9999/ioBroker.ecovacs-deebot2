@@ -1734,7 +1734,8 @@ export class VacBotTransport implements RobotTransport {
     const normalized = status.toLowerCase();
     if (
       source === "clean" &&
-      /clean|spot|area|auto|mop|wash|return/.test(normalized)
+      (/clean|spot|area|auto|mop|wash|return/.test(normalized) ||
+        /^(sweep|sweeping|entrust)$/.test(normalized))
     ) {
       this.startPositionPolling();
     }

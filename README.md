@@ -229,3 +229,23 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for component origins,
 retained notices, source availability and the original project icon.
 
 This is an independent community project, not an official Ecovacs product.
+
+### 0.10.128-beta.3
+
+Experimental T80 and X9 OMNI improvements:
+
+- Serialize map projection independently for each robot.
+- Store floor signatures only after successful projection.
+- Harden V2 cleaning status processing.
+- Preserve valid cleaning types in incomplete status reports.
+- Add experimental FreeClean room commands for T80.
+- Preserve room identifier zero.
+- Improve cleaning status classification.
+- Extend position polling for additional cleaning modes.
+- Prevent driving trails from mixing different floors.
+- Add optional privacy-preserving status diagnostics.
+- Add 23 automated regression tests.
+
+Hardware validation of the new fixes remains pending.
+Native V2 driving trace processing is not implemented.
+The ioBroker-specific installation issue remains under investigation.

@@ -145,3 +145,14 @@ Experimental T80 and X9 map support includes:
 
 The implementation is validated using synthetic protocol
 fixtures. Actual hardware compatibility remains unconfirmed.
+
+## Beta 3 status and room command improvements
+
+- Defensive handling of incomplete CleanInfo payloads.
+- Preserve known cleaning types and status values.
+- Experimental FreeClean routing for T80 model identifiers
+  02qwum, 9eamof and k8qkc7.
+- Existing X9 room command routing remains unchanged.
+
+T80 hardware compatibility and cleaning repetition handling
+require further validation.

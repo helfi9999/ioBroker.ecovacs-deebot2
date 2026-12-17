@@ -1994,3 +1994,172 @@ for (const model of [
     );
   });
 }
+
+
+const cleanInfoTestRequire =
+  require("node:module").createRequire(
+    require("node:path").join(
+      __dirname,
+      "../../vendor/ecovacs-deebot/package.json",
+    ),
+  );
+
+const CleanInfoTestBot = cleanInfoTestRequire(
+  "./library/950type/vacBot",
+);
+
+for (const [type, expected] of [
+  ["auto", "auto"],
+  ["spotArea", "spot_area"],
+  ["freeClean", "freeClean"],
+]) {
+  void test(
+    `CleanInfo preserves the outer cleaning type: ${type}`,
+    () => {
+      const bot = Object.create(CleanInfoTestBot.prototype);
+      bot.cleanReport = "idle";
+
+      bot.handleCleanInfo({
+        state: "clean",
+        cleanState: {
+          type,
+          motionState: "working",
+          content: { value: "0,2" },
+        },
+      });
+
+      assert.equal(bot.cleanReport, expected);
+    },
+  );
+}
+
+void test("CleanInfo handles null content", () => {
+  const bot = Object.create(CleanInfoTestBot.prototype);
+
+  bot.handleCleanInfo({
+    state: "clean",
+    cleanState: {
+      type: "auto",
+      motionState: "working",
+      content: null,
+    },
+  });
+
+  assert.equal(bot.cleanReport, "auto");
+});
+
+void test("Incomplete CleanInfo does not erase status", () => {
+  const bot = Object.create(CleanInfoTestBot.prototype);
+  bot.cleanReport = "auto";
+
+  bot.handleCleanInfo({ state: "clean" });
+  bot.handleCleanInfo(null);
+  bot.handleCleanInfo({ state: "unknown" });
+
+  assert.equal(bot.cleanReport, "auto");
+});
+
+void test("Unknown cleaning type preserves the last known status", () => {
+  const bot = Object.create(CleanInfoTestBot.prototype);
+  bot.cleanReport = "auto";
+
+  bot.handleCleanInfo({
+    state: "clean",
+    cleanState: {
+      type: "unknown",
+      motionState: "working",
+    },
+  });
+
+  assert.equal(bot.cleanReport, "auto");
+});
+
+void test("CleanInfo still handles nested freeClean types", () => {
+  const bot = Object.create(CleanInfoTestBot.prototype);
+
+  bot.handleCleanInfo({
+    state: "clean",
+    cleanState: {
+      type: "auto",
+      motionState: "working",
+      content: {
+        type: "freeClean",
+        value: "1,0;1,2;",
+      },
+    },
+  });
+
+  assert.equal(bot.cleanReport, "freeClean");
+});
+
+
+const RoomCommandTestBot = cleanInfoTestRequire(
+  "./library/950type_v2/vacBot",
+);
+
+const RoomCommandTestCommands = cleanInfoTestRequire(
+  "./library/950type/command",
+);
+
+for (const model of [
+  "02qwum",
+  "9eamof",
+  "k8qkc7",
+  "ilt3k8",
+  "lwmdoj",
+]) {
+  void test(
+    `T80 and X9 selected room command: ${model}`,
+    () => {
+      const bot = Object.create(RoomCommandTestBot.prototype);
+      bot.deviceClass = model;
+      bot.vacBotCommand = RoomCommandTestCommands;
+
+      const commands: Array<{
+        name: string;
+        args: Record<string, unknown>;
+      }> = [];
+
+      bot.sendCommand = (
+        command: typeof commands[number],
+      ) => {
+        commands.push(command);
+      };
+
+      bot.run("SpotArea_V2", "0,2", 1);
+
+      assert.equal(commands.length, 1);
+
+      const serialized = JSON.stringify(commands[0].args);
+
+      assert.match(serialized, /freeClean/);
+      assert.match(serialized, /1,0;1,2;/);
+      assert.equal(commands[0].name.toLowerCase(), "clean_v2");
+    },
+  );
+}
+
+void test("T80 selected room command preserves room zero", () => {
+  const bot = Object.create(RoomCommandTestBot.prototype);
+  bot.deviceClass = "02qwum";
+  bot.vacBotCommand = RoomCommandTestCommands;
+
+  const commands: Array<{
+    args: Record<string, unknown>;
+  }> = [];
+
+  bot.sendCommand = (
+    command: typeof commands[number],
+  ) => {
+    commands.push(command);
+  };
+
+  bot.run("SpotArea_V2", "0", 1);
+
+  assert.equal(commands.length, 1);
+
+  const serialized = JSON.stringify(commands[0].args);
+
+  assert.match(serialized, /freeClean/);
+  assert.match(serialized, /1,0;/);
+});

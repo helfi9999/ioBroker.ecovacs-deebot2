@@ -699,7 +699,32 @@ export class StateProjector {
     await this.adapter.setStateAsync(`${base}.unreachable`, !connected, true);
   }
 
+  private readonly mapProjectionQueues =
+    new Map<string, Promise<void>>();
+
   private async setMapSnapshot(
+    robotId: string,
+    snapshot: MapSnapshot,
+  ): Promise<void> {
+    const previous =
+      this.mapProjectionQueues.get(robotId) ?? Promise.resolve();
+
+    const pending = previous
+      .catch(() => undefined)
+      .then(() => this.projectMapSnapshot(robotId, snapshot));
+
+    this.mapProjectionQueues.set(robotId, pending);
+
+    try {
+      await pending;
+    } finally {
+      if (this.mapProjectionQueues.get(robotId) === pending) {
+        this.mapProjectionQueues.delete(robotId);
+      }
+    }
+  }
+
+  private async projectMapSnapshot(
     robotId: string,
     snapshot: MapSnapshot,
   ): Promise<void> {
@@ -725,9 +750,9 @@ export class StateProjector {
       snapshot.rooms,
     ]);
     if (signatures.get(snapshot.mapId) !== signature) {
+      await this.writeFloorSnapshot(robotId, snapshot, floors);
       signatures.set(snapshot.mapId, signature);
       this.floorSignatures.set(robotId, signatures);
-      await this.writeFloorSnapshot(robotId, snapshot, floors);
     }
     const selectedId = this.selectedFloorIds.get(robotId) ?? "";
     if (snapshot.isCurrentMap === false) {
@@ -736,6 +761,14 @@ export class StateProjector {
       }
       return;
     }
+    const previousSnapshot = this.latestSnapshots.get(robotId);
+
+    if (previousSnapshot &&
+        previousSnapshot.mapId !== snapshot.mapId) {
+      // Coordinates from different floors must never be connected.
+      this.trails.delete(robotId);
+    }
+
     if (this.cleaningActive.has(robotId) && snapshot.robotPosition) {
       this.addTrailPoint(robotId, snapshot.robotPosition);
     }
@@ -1039,7 +1072,7 @@ export class StateProjector {
           : undefined,
         robotSizePercent: this.appearances.get(robotId)?.robotSizePercent,
         robotImageUrl: this.appearances.get(robotId)?.robotImageUrl,
-        trail: this.trails.get(robotId),
+        trail: this.trailForMap(robotId, snapshot.mapId),
       },
     );
     const html = `<div class="ecovacs-map-widget" style="display:block;width:100%;height:100%;overflow:hidden;color:inherit;font-family:inherit;font-style:inherit;font-variant:inherit;font-weight:inherit;font-size:inherit;line-height:inherit;letter-spacing:inherit;word-spacing:inherit;text-shadow:inherit">${svg}</div>`;
@@ -1069,7 +1102,7 @@ export class StateProjector {
       this.adapter.setStateAsync(`${base}.map.html`, html, true),
       this.adapter.setStateAsync(
         `${base}.map.trail`,
-        JSON.stringify(this.trails.get(robotId) ?? []),
+        JSON.stringify(this.trailForMap(robotId, snapshot.mapId) ?? []),
         true,
       ),
       ...(displayedFloor
@@ -3376,7 +3409,8 @@ export class StateProjector {
       return "idle";
     }
     if (
-      /(clean|spot|auto|edge|saugt|wischt|reinigt)/.test(normalized) ||
+      (/(clean|spot|auto|edge|saugt|wischt|reinigt)/.test(normalized) ||
+        /^(sweep|sweeping|mop|mopping|entrust)$/.test(normalized)) ||
       normalized.replace(/[^a-z0-9]/g, "").includes("customarea")
     ) {
       return "cleaning";
@@ -3680,6 +3714,12 @@ export class StateProjector {
         return;
       }
     }
+    this.logStatusDiagnostic(
+      robotId,
+      "StatusInputDiagnostic",
+      classification,
+    );
+
     if (classification === "cleaning" && !this.cleaningActive.has(robotId)) {
       this.cleaningCompletedAt.delete(robotId);
       this.announcedSpotTargets.delete(robotId);
@@ -3767,6 +3807,11 @@ export class StateProjector {
     if (source === "clean" && active && this.terminalStatuses.has(robotId)) {
       const previousRuntime = this.runtimeStatuses.get(robotId);
       if (this.isRobotAtDock(robotId)) {
+        this.logStatusDiagnostic(
+          robotId,
+          "StatusDockBlocked",
+          classification,
+        );
         return;
       }
       this.terminalStatuses.delete(robotId);
@@ -3938,6 +3983,11 @@ export class StateProjector {
       effectiveStatus,
       true,
       effectiveClass !== "idle" || wasCleaning,
+    );
+    this.logStatusDiagnostic(
+      robotId,
+      "StatusEffectiveDiagnostic",
+      effectiveClass,
     );
     if (
       effectiveClass === "drying" &&
@@ -4148,6 +4198,52 @@ export class StateProjector {
       return charge;
     }
     return changedSource === "station" ? station : clean || charge || station;
+  }
+
+  private trailForMap(
+    robotId: string,
+    mapId: string,
+  ): Point[] | undefined {
+    if (this.latestSnapshots.get(robotId)?.mapId !== mapId) {
+      return undefined;
+    }
+    return this.trails.get(robotId);
+  }
+
+  private logStatusDiagnostic(
+    robotId: string,
+    event: string,
+    classification: string,
+  ): void {
+    const config = this.adapter.config as
+      | { mapDiagnosticsEnabled?: boolean }
+      | undefined;
+
+    if (
+      config?.mapDiagnosticsEnabled !== true &&
+      process.env.ECOVACS_MAP_DIAGNOSTICS !== "1"
+    ) {
+      return;
+    }
+
+    const allowed = [
+      "cleaning", "idle", "paused", "returning",
+      "charging", "washing", "drying", "emptying",
+      "unknown",
+    ];
+
+    const category = allowed.includes(classification)
+      ? classification
+      : "other";
+
+    const active = this.cleaningActive.has(robotId);
+    const points = this.trails.get(robotId)?.length ?? 0;
+    const terminal = this.terminalStatuses.has(robotId);
+
+    this.adapter.log?.info(
+      `[StatusDiagnostic] event=${event} category=${category}` +
+      ` active=${active} terminal=${terminal} trailPoints=${points}`,
+    );
   }
 
   private addTrailPoint(robotId: string, point: Point): void {

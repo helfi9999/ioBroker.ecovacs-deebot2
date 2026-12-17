@@ -166,30 +166,47 @@ class VacBot_950type extends VacBot {
      * @param {Object} payload
      */
     handleCleanInfo(payload) {
+        if (!payload || typeof payload !== 'object') {
+            return;
+        }
+        if (payload.state === 'clean' &&
+            (!payload.cleanState ||
+             typeof payload.cleanState !== 'object')) {
+            return;
+        }
         this.currentSpotAreas = '';
         this.currentCustomAreaValues = '';
         if (payload['state'] === 'clean') {
             let type = payload['cleanState']['type'];
             const content = payload['cleanState']['content'];
-            if (typeof content === 'object') {
-                type = content['type'];
+            if (content &&
+                typeof content === 'object' &&
+                typeof content.type === 'string' &&
+                content.type.trim() !== '') {
+                type = content.type;
             }
             if (payload['cleanState']['motionState'] === 'working') {
-                this.cleanReport = dictionary.CLEAN_MODE_FROM_ECOVACS[type];
+                const report = dictionary.CLEAN_MODE_FROM_ECOVACS[type];
+                if (typeof report === 'string') {
+                    this.cleanReport = report;
+                }
             } else {
-                this.cleanReport = dictionary.CLEAN_MODE_FROM_ECOVACS[payload['cleanState']['motionState']];
+                const report = dictionary.CLEAN_MODE_FROM_ECOVACS[payload['cleanState']['motionState']];
+                if (typeof report === 'string') {
+                    this.cleanReport = report;
+                }
             }
             if ((type === 'spotArea') || (type === 'customArea')) {
                 let areaValues;
-                if (typeof content === `object`) {
+                if (content && typeof content === 'object') {
                     areaValues = content['value'];
                 } else {
                     areaValues = content;
                 }
                 if (type === 'customArea') {
-                    if (typeof content === 'object') {
+                    if (content && typeof content === 'object') {
                         const doNotClean = content['donotClean'];
-                        if ((doNotClean === 1) || (areaValues.split(',').length === 2)) {
+                        if ((doNotClean === 1) || ((typeof areaValues === 'string' && areaValues.split(',').length === 2))) {
                             // Controlled via Video Manager
                             this.cleanReport = 'setLocation';
                         }
@@ -202,7 +219,10 @@ class VacBot_950type extends VacBot {
         } else if (payload['trigger'] === 'alert') {
             this.cleanReport = 'alert';
         } else {
-            this.cleanReport = dictionary.CLEAN_MODE_FROM_ECOVACS[payload['state']];
+            const report = dictionary.CLEAN_MODE_FROM_ECOVACS[payload['state']];
+            if (typeof report === 'string') {
+                this.cleanReport = report;
+            }
             if (dictionary.CLEAN_MODE_FROM_ECOVACS[payload['state']] === 'returning') {
                 // set charge state on returning to dock
                 const chargeStatus = dictionary.CLEAN_MODE_FROM_ECOVACS[payload['state']];
@@ -2032,7 +2052,8 @@ class VacBot_950type extends VacBot {
             case 'SpotArea_V2'.toLowerCase(): {
                 const area = args[0].toString();
                 if (area !== '') {
-                    if (this.isModelTypeX2()) {
+                    if (this.isModelTypeX2() ||
+                    ['02qwum', '9eamof', 'k8qkc7'].includes(this.deviceClass)) {
                         const areaValues = tools.convertAreaValuesForFreeCleanCmd(area);
                         this.run('FreeClean', areaValues);
                     } else {
