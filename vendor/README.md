@@ -156,3 +156,15 @@ fixtures. Actual hardware compatibility remains unconfirmed.
 
 T80 hardware compatibility and cleaning repetition handling
 require further validation.
+
+## Beta 4 WorkState integration
+
+- Add getWorkState command support.
+- Decode WorkState responses and notifications.
+- Normalize robot activity and pause information.
+- Keep robot and station activity separate in the decoder.
+- Restrict experimental decoding to supported T80 and X9
+  model identifiers.
+- Retain existing legacy status handling.
+
+Hardware validation remains pending.

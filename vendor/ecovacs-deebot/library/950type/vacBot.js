@@ -165,6 +165,82 @@ class VacBot_950type extends VacBot {
      * (e.g. charge status, clean status and the last area values)
      * @param {Object} payload
      */
+    decodeWorkState(payload) {
+        const models = [
+            '02qwum', '9eamof', 'k8qkc7',
+            'ilt3k8', 'lwmdoj'
+        ];
+
+        if (!models.includes(this.deviceClass)) {
+            return null;
+        }
+
+        if (!payload || typeof payload !== 'object' ||
+            Array.isArray(payload)) {
+            return null;
+        }
+
+        const robot = payload.robotState;
+
+        if (!robot || typeof robot !== 'object' ||
+            Array.isArray(robot)) {
+            return null;
+        }
+
+        if (typeof robot.state !== 'string') {
+            return null;
+        }
+
+        const state = robot.state.trim().toLowerCase();
+        let status;
+
+        switch (state) {
+            case 'cleaning':
+                if (payload.paused === 1 ||
+                    payload.paused === true ||
+                    payload.paused === '1') {
+                    status = 'paused';
+                } else {
+                    status = 'cleaning';
+                }
+                break;
+            case 'paused':
+            case 'pause':
+                status = 'paused';
+                break;
+            case 'returning':
+            case 'gocharging':
+                status = 'returning';
+                break;
+            case 'charging':
+                status = 'charging';
+                break;
+            case 'idle':
+                status = 'idle';
+                break;
+            default:
+                return null;
+        }
+
+        const station = payload.stationState;
+        const stationState =
+            typeof station?.state === 'string'
+                ? station.state.trim().toLowerCase()
+                : '';
+
+        const allowedStation = [
+            'idle', 'washing', 'drying',
+            'emptying', 'gocharging'
+        ];
+
+        return {
+            status,
+            stationStatus: allowedStation.includes(stationState)
+                ? stationState
+                : 'unknown'
+        };
+    }
+
     handleCleanInfo(payload) {
         if (!payload || typeof payload !== 'object') {
             return;
@@ -2037,6 +2113,9 @@ class VacBot_950type extends VacBot {
                 break;
             case 'DisableCarpetPressure'.toLowerCase():
                 this.sendCommand(new VacBotCommand.SetCarpetPressure(0));
+                break;
+            case 'GetWorkState'.toLowerCase():
+                this.sendCommand(new VacBotCommand.GetWorkState());
                 break;
             case 'GetCleanState_V2'.toLowerCase():
                 this.sendCommand(new VacBotCommand.GetCleanState_V2());

@@ -170,6 +170,13 @@ class EcovacsMQTT_JSON extends EcovacsMQTT {
             }
         }
         switch (abbreviatedCommand) {
+            case 'WorkState': {
+                const report = this.vacBot.decodeWorkState?.(payload);
+                if (report) {
+                    this.emitMessage('WorkState', report);
+                }
+                break;
+            }
             case 'AdvancedMode': {
                 // "Advanced Mode" (e.g. OZMO 920/950, T8 AIVI)
                 this.vacBot.handleAdvancedMode(payload);

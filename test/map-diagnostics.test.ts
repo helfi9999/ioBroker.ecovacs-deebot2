@@ -912,3 +912,198 @@ void test("Floor changes clear positions from the previous floor", () => {
     { x: 700, y: 800 },
   );
 });
+
+
+void test("WorkState is requested only for supported models", () => {
+  for (const model of [
+    "02qwum", "9eamof", "k8qkc7",
+    "ilt3k8", "lwmdoj", "legacy-model",
+  ]) {
+    const { bot, transport, commands } =
+      createWaterIntegrationTransport();
+
+    Object.assign(bot, {
+      deviceClass: model,
+      is950type: () => true,
+    });
+
+    transport.requestTelemetry();
+
+    const internal = transport as unknown as {
+      requestRuntimeStates(): void;
+    };
+
+    internal.requestRuntimeStates();
+
+    const requested = commands.filter(
+      command => command[0] === "GetWorkState",
+    );
+
+    assert.equal(
+      requested.length,
+      model === "legacy-model" ? 0 : 2,
+      model,
+    );
+
+    assert.ok(commands.some(
+      command => command[0] === "GetCleanState_V2",
+    ));
+
+    assert.ok(commands.some(
+      command => command[0] === "GetChargeState",
+    ));
+  }
+});
+
+void test("WorkState fallback remains active until a valid report", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+
+  Object.assign(bot, { deviceClass: "02qwum" });
+
+  const statuses: unknown[][] = [];
+
+  transport.onStatusUpdate((status, source) =>
+    statuses.push([status, source]),
+  );
+
+  bot.emit("WorkState", {});
+  bot.emit("WorkState", { status: "unknown" });
+  bot.emit("CleanReport", "auto");
+  bot.emit("ChargeState", "charging");
+
+  assert.deepEqual(statuses, [
+    ["auto", "clean"],
+    ["charging", "charge"],
+  ]);
+});
+
+void test("Fresh WorkState suppresses conflicting legacy status reports", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+
+  Object.assign(bot, { deviceClass: "02qwum" });
+
+  const statuses: unknown[][] = [];
+  const cleanStatuses: unknown[] = [];
+
+  transport.onStatusUpdate((status, source) =>
+    statuses.push([status, source]),
+  );
+
+  transport.onTelemetryUpdate((path, value) => {
+    if (path === "cleanStatus") {
+      cleanStatuses.push(value);
+    }
+  });
+
+  bot.emit("WorkState", {
+    status: "cleaning",
+    stationStatus: "idle",
+  });
+
+  bot.emit("CleanReport", "idle");
+  bot.emit("ChargeState", "charging");
+  bot.emit("CleanReport", "idle");
+
+  assert.deepEqual(statuses, [
+    ["cleaning", "clean"],
+  ]);
+
+  assert.deepEqual(cleanStatuses, ["cleaning"]);
+});
+
+void test("WorkState handles pause resume return and charging", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+
+  Object.assign(bot, { deviceClass: "ilt3k8" });
+
+  const statuses: unknown[][] = [];
+
+  transport.onStatusUpdate((status, source) =>
+    statuses.push([status, source]),
+  );
+
+  for (const status of [
+    "cleaning",
+    "paused",
+    "cleaning",
+    "returning",
+    "charging",
+    "idle",
+  ]) {
+    bot.emit("WorkState", { status });
+    bot.emit("CleanReport", "idle");
+  }
+
+  assert.deepEqual(statuses, [
+    ["cleaning", "clean"],
+    ["paused", "clean"],
+    ["cleaning", "clean"],
+    ["returning", "clean"],
+    ["charging", "charge"],
+    ["idle", "clean"],
+  ]);
+});
+
+void test("Expired WorkState restores legacy status processing", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+
+  Object.assign(bot, { deviceClass: "02qwum" });
+
+  const statuses: unknown[][] = [];
+
+  transport.onStatusUpdate((status, source) =>
+    statuses.push([status, source]),
+  );
+
+  bot.emit("WorkState", { status: "cleaning" });
+
+  const internal = transport as unknown as {
+    lastWorkState: {
+      status: string;
+      receivedAt: number;
+    };
+  };
+
+  internal.lastWorkState.receivedAt = Date.now() - 76_000;
+
+  bot.emit("WorkState", { status: "invalid" });
+  bot.emit("CleanReport", "idle");
+  bot.emit("ChargeState", "charging");
+
+  assert.deepEqual(statuses, [
+    ["cleaning", "clean"],
+    ["idle", "clean"],
+    ["charging", "charge"],
+  ]);
+});
+
+void test("WorkState priority is isolated per supported robot", () => {
+  const first = createWaterIntegrationTransport();
+  const second = createWaterIntegrationTransport();
+  const legacy = createWaterIntegrationTransport();
+
+  Object.assign(first.bot, { deviceClass: "02qwum" });
+  Object.assign(second.bot, { deviceClass: "9eamof" });
+  Object.assign(legacy.bot, { deviceClass: "legacy-model" });
+
+  const received: string[][] = [[], [], []];
+
+  [first, second, legacy].forEach((item, index) => {
+    item.transport.onStatusUpdate(status =>
+      received[index].push(status),
+    );
+  });
+
+  first.bot.emit("WorkState", { status: "cleaning" });
+  legacy.bot.emit("WorkState", { status: "cleaning" });
+
+  for (const item of [first, second, legacy]) {
+    item.bot.emit("CleanReport", "idle");
+  }
+
+  assert.deepEqual(received, [
+    ["cleaning"],
+    ["idle"],
+    ["idle"],
+  ]);
+});

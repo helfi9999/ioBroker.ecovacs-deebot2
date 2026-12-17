@@ -43,6 +43,7 @@ function apiValueToString(value: unknown, fallback = ""): string {
 }
 
 interface VacBotLike {
+  deviceClass?: string;
   timerService?: TimerService;
   createMapDataObject?: boolean;
   mapDataObject?: unknown;
@@ -576,6 +577,10 @@ export class ModernEcovacsAuthenticator {
 export class VacBotTransport implements RobotTransport {
   private readonly warn: (message: string) => void;
   private readonly mapDiagnosticsEnabled: boolean;
+  private lastWorkState?: {
+    status: string;
+    receivedAt: number;
+  };
   private readonly listeners = new Set<
     (update: RobotMapSourceUpdate) => void
   >();
@@ -798,7 +803,17 @@ export class VacBotTransport implements RobotTransport {
         this.telemetryValue(value),
       ),
     );
+    this.listen("WorkState", (value) => {
+      this.handleWorkState(value);
+    });
     this.listen("CleanReport", (value) => {
+      if (this.hasFreshWorkState()) {
+        this.logMapDiagnostic(
+          "WorkState legacyCleanSuppressed",
+          undefined,
+        );
+        return;
+      }
       const status = this.statusText(value);
       const areas = apiValueToString(this.vacbot.currentSpotAreas).trim();
       const customAreaValues = apiValueToString(
@@ -822,6 +837,16 @@ export class VacBotTransport implements RobotTransport {
     });
     this.listen("ChargeState", (value) => {
       this.emitTelemetry("chargeStatus", this.statusText(value));
+      if (
+        this.hasFreshWorkState() &&
+        this.lastWorkState?.status !== "idle"
+      ) {
+        this.logMapDiagnostic(
+          "WorkState legacyChargeSuppressed",
+          undefined,
+        );
+        return;
+      }
       this.emitStatus(value, "charge");
     });
     this.listen("BatteryInfo", (value) =>
@@ -1136,6 +1161,7 @@ export class VacBotTransport implements RobotTransport {
       this.vacbot.removeListener?.(event, listener);
     }
     this.handlers.length = 0;
+    this.lastWorkState = undefined;
     this.v2RoomGeometry?.clear();
     this.v2OutlineGeometry?.clear();
     this.clearMapRetries();
@@ -1247,6 +1273,7 @@ export class VacBotTransport implements RobotTransport {
     ]) {
       this.vacbot.run(command);
     }
+    this.requestWorkState();
     this.vacbot.run("GetCleanLogs");
     if (
       this.vacbot.hasMainBrush?.() ||
@@ -1722,6 +1749,86 @@ export class VacBotTransport implements RobotTransport {
     }
   }
 
+  private supportsWorkState(): boolean {
+    return [
+      "02qwum", "9eamof", "k8qkc7",
+      "ilt3k8", "lwmdoj",
+    ].includes(this.vacbot.deviceClass ?? "");
+  }
+
+  private requestWorkState(): void {
+    if (!this.supportsWorkState()) {
+      return;
+    }
+
+    this.logMapDiagnostic("WorkState requested", undefined);
+    this.safeRun("GetWorkState");
+  }
+
+  private hasFreshWorkState(): boolean {
+    if (!this.lastWorkState) {
+      return false;
+    }
+
+    const age = Date.now() - this.lastWorkState.receivedAt;
+    return age >= 0 && age < 75_000;
+  }
+
+  private handleWorkState(value: unknown): void {
+    if (
+      !this.supportsWorkState() ||
+      !value ||
+      typeof value !== "object" ||
+      Array.isArray(value)
+    ) {
+      return;
+    }
+
+    const report = value as {
+      status?: unknown;
+      stationStatus?: unknown;
+    };
+
+    const status = report.status;
+
+    if (
+      typeof status !== "string" ||
+      ![
+        "cleaning", "paused", "returning",
+        "charging", "idle",
+      ].includes(status)
+    ) {
+      this.logMapDiagnostic("WorkState rejected", undefined);
+      return;
+    }
+
+    this.lastWorkState = {
+      status,
+      receivedAt: Date.now(),
+    };
+
+    this.logMapDiagnostic(
+      "WorkState accepted category=" + status,
+      undefined,
+    );
+
+    if (status === "charging") {
+      this.emitTelemetry("cleanStatus", "idle");
+      this.emitTelemetry("chargeStatus", "charging");
+      this.emitStatus("charging", "charge");
+      return;
+    }
+
+    this.emitTelemetry("cleanStatus", status);
+
+    if (status === "paused") {
+      // Keep runtime polling alive while waiting for resume.
+      this.startPositionPolling();
+    }
+
+    this.emitStatus(status, "clean");
+  }
+
   private emitStatus(
     value: unknown,
     source: "clean" | "charge" | "station",
@@ -1827,6 +1934,7 @@ export class VacBotTransport implements RobotTransport {
   }
 
   private requestRuntimeStates(): void {
+    this.requestWorkState();
     // Some models do not push the final transition. Status polling is kept
     // deliberately slow to avoid cloud rate limits and event floods.
     for (const command of [

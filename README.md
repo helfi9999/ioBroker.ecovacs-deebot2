@@ -249,3 +249,21 @@ Experimental T80 and X9 OMNI improvements:
 Hardware validation of the new fixes remains pending.
 Native V2 driving trace processing is not implemented.
 The ioBroker-specific installation issue remains under investigation.
+
+### 0.10.128-beta.4
+
+Experimental WorkState integration for T80 and X9 OMNI:
+
+- Add GetWorkState command and MQTT response processing.
+- Decode robot state and pause information.
+- Prefer valid WorkState reports over conflicting legacy reports.
+- Restore legacy status processing after 75 seconds.
+- Preserve existing dock and cleaning completion safeguards.
+- Add WorkState diagnostics.
+- Validate continuous driving trails, pause and resume.
+- Validate returning, charging and delayed cleaning completion.
+- Add 25 automated regression and integration tests.
+
+Actual WorkState hardware compatibility remains unconfirmed.
+Native V2 driving trace processing is not implemented.
+The ioBroker-specific installation issue remains open.

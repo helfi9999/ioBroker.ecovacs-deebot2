@@ -1914,3 +1914,377 @@ void test("Status diagnostics remain disabled by default", () => {
     }
   }
 });
+
+
+for (const model of ["02qwum", "ilt3k8"]) {
+  void test(
+    `WorkState sustains the driving trail: ${model}`,
+    async (testContext) => {
+      const Protocol = mapIntegrationRequire(
+        "./library/950type/ecovacsMQTT_JSON",
+      );
+
+      const Bot = mapIntegrationRequire(
+        "./library/950type_v2/vacBot",
+      );
+
+      const vendorBot = Object.create(Bot.prototype);
+      vendorBot.deviceClass = model;
+
+      const bot = Object.assign(new EventEmitter(), {
+        deviceClass: model,
+        is950type: () => true,
+        run: () => {},
+        mapDataObjectQueue: [],
+      });
+
+      const transport = new VacBotTransport(
+        bot,
+        undefined,
+        testTimerService,
+      );
+
+      testContext.after(async () => {
+        await transport.disconnect();
+      });
+
+
+      const protocol = Object.create(Protocol.prototype);
+      protocol.vacBot = vendorBot;
+
+      protocol.emitMessage = (
+        event: string,
+        value: unknown,
+      ) => {
+        bot.emit(event, value);
+      };
+
+      const writes = new Map<string, unknown>();
+      const reports: string[] = [];
+      const cleanStatuses: unknown[] = [];
+      const finishTimers: unknown[] = [];
+
+      const adapter = {
+        namespace: "ecovacs-deebot2.0",
+        config: {},
+        getStateAsync: async () => null,
+        getObjectAsync: async () => null,
+        getForeignObjectsAsync: async () => ({}),
+        extendObjectAsync: async () => {},
+        setStateAsync: async (
+          id: string,
+          value: unknown,
+        ) => {
+          writes.set(id, value);
+        },
+        setTimeout: (callback: unknown) => {
+          finishTimers.push(callback);
+          return finishTimers.length;
+        },
+        clearTimeout: () => {},
+      };
+
+      const projector = new StateProjector(
+        adapter as never,
+        new EventBus(),
+      );
+
+      const internal = projector as unknown as {
+        robotObjectIds: Map<string, string>;
+        cleaningActive: Set<string>;
+        lastCleaningSignalAt: Map<string, number>;
+        cleaningStartedAt: Map<string, number>;
+        trailFinishTimers: Map<string, unknown>;
+        trails: Map<string, {
+          x: number;
+          y: number;
+        }[]>;
+        handleRobotStatus(
+          id: string,
+          status: string,
+          source: string,
+        ): Promise<void>;
+        setMapSnapshot(
+          id: string,
+          snapshot: unknown,
+        ): Promise<void>;
+        updateRobotStatus(
+          id: string,
+          status: string,
+        ): Promise<void>;
+        writeFloorSnapshot(): Promise<void>;
+        updateMapStatus(): Promise<void>;
+      };
+
+      internal.robotObjectIds.set("robot", "TestRobot");
+
+      internal.updateRobotStatus = async (_id, status) => {
+        reports.push(status);
+      };
+
+      internal.writeFloorSnapshot = async () => {};
+      internal.updateMapStatus = async () => {};
+
+      let pending = Promise.resolve();
+
+      transport.onStatusUpdate((status, source) => {
+        pending = pending.then(() =>
+          internal.handleRobotStatus(
+            "robot",
+            status,
+            source,
+          ),
+        );
+      });
+
+      transport.onTelemetryUpdate((path, value) => {
+        if (path === "cleanStatus") {
+          cleanStatuses.push(value);
+        }
+      });
+
+      const manager = new MapManager(new EventBus());
+
+      transport.onMapUpdate(update => {
+        for (
+          const input of manager.normalizeEcovacs("robot", update)
+        ) {
+          manager.update(input);
+        }
+      });
+
+      bot.emit("CurrentMapMID", "123");
+
+      bot.emit("MapDataObject", [{
+        mapID: "123",
+        mapSpotAreas: [],
+      }]);
+
+      bot.emit("ChargingPosition", { x: 0, y: 0 });
+
+      const position = async (x: number, y: number) => {
+        bot.emit("Position", { x, y });
+
+        const snapshot = manager.get("robot", "123");
+
+        assert.ok(snapshot);
+
+        await internal.setMapSnapshot(
+          "robot",
+          snapshot,
+        );
+      };
+
+      const workState = async (paused: number) => {
+        await protocol.handleMessagePayload(
+          "onWorkState",
+          {
+            paused,
+            robotState: {
+              state: "cleaning",
+              cleanState: { type: "freeClean" },
+            },
+            stationState: { state: "idle" },
+          },
+        );
+
+        await pending;
+      };
+
+      await position(100, 100);
+      await workState(0);
+
+      assert.equal(
+        internal.cleaningActive.has("robot"),
+        true,
+      );
+
+      // Reproduce a long-running cleaning session.
+      internal.cleaningStartedAt.set(
+        "robot",
+        Date.now() - 180_000,
+      );
+
+      for (let index = 1; index <= 8; index++) {
+        internal.lastCleaningSignalAt.set(
+          "robot",
+          Date.now() - 65_000,
+        );
+
+        bot.emit("CleanReport", "idle");
+        bot.emit("ChargeState", "charging");
+
+        await pending;
+
+        assert.equal(
+          internal.cleaningActive.has("robot"),
+          true,
+        );
+
+        assert.equal(
+          internal.trailFinishTimers.size,
+          0,
+        );
+
+        await position(
+          100 + index * 10,
+          100 + index * 5,
+        );
+      }
+
+      const beforePause =
+        internal.trails.get("robot")?.length ?? 0;
+
+      assert.equal(beforePause, 9);
+      assert.equal(finishTimers.length, 0);
+
+      assert.ok(
+        reports.every(status => status === "cleaning"),
+      );
+
+      await workState(1);
+
+      assert.equal(reports.at(-1), "paused");
+
+      assert.equal(
+        internal.trails.get("robot")?.length,
+        beforePause,
+      );
+
+      await workState(0);
+
+      assert.equal(reports.at(-1), "cleaning");
+
+      await position(200, 150);
+
+      assert.equal(
+        internal.trails.get("robot")?.length,
+        beforePause + 1,
+      );
+
+      const base = "devices.TestRobot.map";
+
+      const storedTrail = JSON.parse(
+        String(writes.get(base + ".trail")),
+      );
+
+      assert.equal(storedTrail.length, 10);
+
+      assert.deepEqual(storedTrail.at(-1), {
+        x: 200,
+        y: 150,
+      });
+
+      for (const suffix of ["svg", "html"]) {
+        const rendered = String(
+          writes.get(base + "." + suffix),
+        );
+
+        assert.match(
+          rendered,
+          /class="cleaning-trail"/,
+        );
+
+        assert.ok(!rendered.includes("NaN"));
+      }
+
+      assert.deepEqual(cleanStatuses, [
+        "cleaning",
+        "paused",
+        "cleaning",
+      ]);
+
+      // Complete the cleaning session.
+      await protocol.handleMessagePayload(
+        "onWorkState",
+        {
+          paused: 0,
+          robotState: { state: "returning" },
+          stationState: { state: "idle" },
+        },
+      );
+
+      await pending;
+      assert.equal(reports.at(-1), "returning");
+
+      await protocol.handleMessagePayload(
+        "onWorkState",
+        {
+          paused: 0,
+          robotState: { state: "charging" },
+          stationState: { state: "idle" },
+        },
+      );
+
+      await pending;
+
+      // A charging report away from the dock must not
+      // terminate the current cleaning session.
+      assert.equal(reports.at(-1), "returning");
+      assert.equal(
+        internal.cleaningActive.has("robot"),
+        true,
+      );
+      assert.equal(internal.trailFinishTimers.size, 0);
+
+      // Simulate arrival at the charging station.
+      await position(0, 0);
+
+      await protocol.handleMessagePayload(
+        "onWorkState",
+        {
+          paused: 0,
+          robotState: { state: "charging" },
+          stationState: { state: "idle" },
+        },
+      );
+
+      await pending;
+
+      // Preserve the existing delayed completion logic.
+      assert.equal(
+        internal.cleaningActive.has("robot"),
+        true,
+      );
+
+      const timerId = internal.trailFinishTimers.get("robot");
+
+      assert.equal(typeof timerId, "number");
+
+      const finishCallback =
+        finishTimers[Number(timerId) - 1];
+
+      assert.ok(typeof finishCallback === "function");
+
+      // Simulate expiration without waiting 45 seconds.
+      finishCallback();
+
+      await new Promise<void>(
+        resolve => setImmediate(resolve),
+      );
+
+      assert.equal(reports.at(-1), "charging");
+
+      assert.equal(
+        internal.cleaningActive.has("robot"),
+        false,
+      );
+
+      assert.equal(internal.trailFinishTimers.size, 0);
+
+      const trailAfterCharge = [
+        ...(internal.trails.get("robot") ?? []),
+      ];
+
+      assert.ok(trailAfterCharge.length >= 10);
+
+      await position(5, 5);
+
+      assert.deepEqual(
+        internal.trails.get("robot"),
+        trailAfterCharge,
+      );
+
+    },
+  );
+}

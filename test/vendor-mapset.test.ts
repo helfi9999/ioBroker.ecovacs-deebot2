@@ -2163,3 +2163,158 @@ void test("T80 selected room command preserves room zero", () => {
   assert.match(serialized, /freeClean/);
   assert.match(serialized, /1,0;/);
 });
+
+
+const workStateModels = [
+  "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+];
+
+for (const model of workStateModels) {
+  void test(`WorkState command dispatch: ${model}`, () => {
+    const Bot = ecovacsRequire("./library/950type_v2/vacBot");
+    const bot = Object.create(Bot.prototype);
+
+    bot.deviceClass = model;
+    bot.vacBotCommand = ecovacsRequire("./library/950type/command");
+
+    const sent: any[] = [];
+    bot.sendCommand = (command: unknown) => sent.push(command);
+
+    bot.run("GetWorkState");
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].name, "getWorkState");
+  });
+}
+
+for (const [state, paused, expected] of [
+  ["cleaning", 0, "cleaning"],
+  ["cleaning", 1, "paused"],
+  ["cleaning", true, "paused"],
+  ["cleaning", "1", "paused"],
+  ["paused", 0, "paused"],
+  ["returning", 0, "returning"],
+  ["goCharging", 0, "returning"],
+  ["charging", 0, "charging"],
+  ["idle", 0, "idle"],
+] as const) {
+  void test(
+    `WorkState decoder: ${state}/${paused}`,
+    () => {
+      const Bot = ecovacsRequire("./library/950type/vacBot");
+      const bot = Object.create(Bot.prototype);
+
+      for (const model of workStateModels) {
+        bot.deviceClass = model;
+
+        assert.deepEqual(
+          bot.decodeWorkState({
+            paused,
+            robotState: { state },
+            stationState: { state: "idle" },
+          }),
+          {
+            status: expected,
+            stationStatus: "idle",
+          },
+        );
+      }
+    },
+  );
+}
+
+void test("WorkState rejects invalid and unsupported payloads", () => {
+  const Bot = ecovacsRequire("./library/950type/vacBot");
+  const bot = Object.create(Bot.prototype);
+
+  bot.deviceClass = "02qwum";
+
+  for (const payload of [
+    null,
+    undefined,
+    [],
+    {},
+    { robotState: null },
+    { robotState: {} },
+    { robotState: { state: "unknown" } },
+    { robotState: { state: 42 } },
+  ]) {
+    assert.equal(bot.decodeWorkState(payload), null);
+  }
+
+  bot.deviceClass = "legacy-model";
+
+  assert.equal(
+    bot.decodeWorkState({
+      robotState: { state: "cleaning" },
+    }),
+    null,
+  );
+});
+
+void test("WorkState keeps robot and station activity separate", () => {
+  const Bot = ecovacsRequire("./library/950type/vacBot");
+  const bot = Object.create(Bot.prototype);
+
+  bot.deviceClass = "02qwum";
+
+  for (const state of ["washing", "drying", "emptying"]) {
+    assert.deepEqual(
+      bot.decodeWorkState({
+        paused: 0,
+        robotState: { state: "cleaning" },
+        stationState: { state },
+      }),
+      {
+        status: "cleaning",
+        stationStatus: state,
+      },
+    );
+  }
+});
+
+void test("WorkState MQTT responses and notifications are decoded", async () => {
+  const Protocol = ecovacsRequire(
+    "./library/950type/ecovacsMQTT_JSON",
+  );
+
+  const Bot = ecovacsRequire("./library/950type/vacBot");
+  const bot = Object.create(Bot.prototype);
+  bot.deviceClass = "02qwum";
+
+  const protocol = Object.create(Protocol.prototype);
+  protocol.vacBot = bot;
+
+  const events: Array<[string, unknown]> = [];
+
+  protocol.emitMessage = (
+    event: string,
+    value: unknown,
+  ) => events.push([event, value]);
+
+  for (const command of ["getWorkState", "onWorkState"]) {
+    await protocol.handleMessagePayload(command, {
+      paused: 0,
+      robotState: {
+        state: "cleaning",
+        cleanState: { type: "freeClean" },
+      },
+      stationState: { state: "idle" },
+    });
+  }
+
+  assert.deepEqual(events, [
+    ["WorkState", {
+      status: "cleaning",
+      stationStatus: "idle",
+    }],
+    ["WorkState", {
+      status: "cleaning",
+      stationStatus: "idle",
+    }],
+  ]);
+
+  await protocol.handleMessagePayload("onWorkState", {});
+
+  assert.equal(events.length, 2);
+});

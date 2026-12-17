@@ -341,6 +341,12 @@ class GetCleanState extends VacBotCommand {
  * @extends VacBotCommand
  * TODO: Rename to `GetCleanInfo_V2`
  */
+class GetWorkState extends VacBotCommand {
+    constructor() {
+        super('getWorkState');
+    }
+}
+
 class GetCleanState_V2 extends VacBotCommand {
     constructor() {
         super('getCleanInfo_V2');
@@ -2123,6 +2129,7 @@ module.exports.GetCleanPreference = GetCleanPreference;
 module.exports.GetCleanSpeed = GetCleanSpeed;
 module.exports.GetCleanState = GetCleanState;
 module.exports.GetCleanState_V2 = GetCleanState_V2;
+module.exports.GetWorkState = GetWorkState;
 module.exports.GetCleanSum = GetCleanSum;
 module.exports.GetContinuousCleaning = GetContinuousCleaning;
 module.exports.GetCustomAreaMode = GetCustomAreaMode;
