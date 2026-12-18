@@ -1107,3 +1107,62 @@ void test("WorkState priority is isolated per supported robot", () => {
     ["idle"],
   ]);
 });
+
+for (const model of [
+  "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+]) {
+  void test(`WorkState charge telemetry remains consistent: ${model}`, () => {
+    const { bot, transport } = createWaterIntegrationTransport();
+    Object.assign(bot, { deviceClass: model });
+
+    const chargeStatuses: unknown[] = [];
+
+    transport.onTelemetryUpdate((path, value) => {
+      if (path === "chargeStatus") {
+        chargeStatuses.push(value);
+      }
+    });
+
+    bot.emit("ChargeState", "charging");
+    assert.deepEqual(chargeStatuses, ["charging"]);
+
+    for (const status of [
+      "cleaning", "paused", "cleaning", "returning",
+    ]) {
+      const count: number = chargeStatuses.length;
+      bot.emit("WorkState", { status });
+      bot.emit("ChargeState", "charging");
+
+      assert.deepEqual(chargeStatuses.slice(count), ["idle"]);
+    }
+
+    bot.emit("WorkState", { status: "charging" });
+    bot.emit("ChargeState", "idle");
+
+    assert.equal(chargeStatuses.at(-1), "charging");
+
+    bot.emit("WorkState", { status: "idle" });
+    bot.emit("ChargeState", "idle");
+
+    assert.equal(chargeStatuses.at(-1), "idle");
+  });
+}
+
+void test("Legacy charge telemetry remains unchanged", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  Object.assign(bot, { deviceClass: "legacy-model" });
+
+  const chargeStatuses: unknown[] = [];
+
+  transport.onTelemetryUpdate((path, value) => {
+    if (path === "chargeStatus") {
+      chargeStatuses.push(value);
+    }
+  });
+
+  bot.emit("WorkState", { status: "cleaning" });
+  bot.emit("ChargeState", "charging");
+  bot.emit("ChargeState", "idle");
+
+  assert.deepEqual(chargeStatuses, ["charging", "idle"]);
+});

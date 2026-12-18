@@ -836,7 +836,6 @@ export class VacBotTransport implements RobotTransport {
       }
     });
     this.listen("ChargeState", (value) => {
-      this.emitTelemetry("chargeStatus", this.statusText(value));
       if (
         this.hasFreshWorkState() &&
         this.lastWorkState?.status !== "idle"
@@ -847,6 +846,7 @@ export class VacBotTransport implements RobotTransport {
         );
         return;
       }
+      this.emitTelemetry("chargeStatus", this.statusText(value));
       this.emitStatus(value, "charge");
     });
     this.listen("BatteryInfo", (value) =>
@@ -1807,8 +1807,16 @@ export class VacBotTransport implements RobotTransport {
       receivedAt: Date.now(),
     };
 
+    const stationStatus =
+      typeof report.stationStatus === "string" &&
+      ["idle", "washing", "drying", "emptying", "gocharging"]
+        .includes(report.stationStatus)
+        ? report.stationStatus
+        : "unknown";
+
     this.logMapDiagnostic(
-      "WorkState accepted category=" + status,
+      "WorkState accepted category=" + status +
+        " station=" + stationStatus,
       undefined,
     );
 
@@ -1820,6 +1828,10 @@ export class VacBotTransport implements RobotTransport {
     }
 
     this.emitTelemetry("cleanStatus", status);
+
+    if (["cleaning", "paused", "returning"].includes(status)) {
+      this.emitTelemetry("chargeStatus", "idle");
+    }
 
     if (status === "paused") {
       // Keep runtime polling alive while waiting for resume.

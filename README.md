@@ -267,3 +267,16 @@ Experimental WorkState integration for T80 and X9 OMNI:
 Actual WorkState hardware compatibility remains unconfirmed.
 Native V2 driving trace processing is not implemented.
 The ioBroker-specific installation issue remains open.
+
+### 0.10.128-beta.5
+
+- Prevent conflicting legacy charge telemetry during valid WorkState reports.
+- Reset stale charging status during cleaning, pause and return.
+- Add normalized WorkState station diagnostics.
+- Preserve existing driving trail and cleaning completion safeguards.
+- Add six automated regression tests.
+
+Continuous driving trails were confirmed on a T80 OMNI with beta 4.
+Further hardware validation of runtime status is required.
+Native V2 driving trace processing remains unimplemented.
+The ioBroker-specific installation issue remains open.
