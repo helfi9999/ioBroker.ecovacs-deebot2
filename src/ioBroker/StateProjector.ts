@@ -1601,6 +1601,21 @@ export class StateProjector {
       } else if (wasActive) {
         this.autoEmptyActive.delete(robotId);
         const runtime = this.runtimeStatuses.get(robotId) ?? {};
+
+        if (
+          this.classifyStatus(String(runtime.clean ?? "")) === "returning" &&
+          this.isRobotAtDock(robotId)
+        ) {
+          const device = await this.adapter.getObjectAsync(
+            `devices.${objectId}`,
+          );
+          if ([
+            "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+          ].includes(String(device?.native?.deviceClass ?? ""))) {
+            runtime.clean = "idle";
+            this.runtimeStatuses.set(robotId, runtime);
+          }
+        }
         // Some OMNI stations expose auto-empty through the generic "washing"
         // station flag. Clear that stale flag when auto-empty ends so the
         // following charging/drying state can become visible.
@@ -3606,6 +3621,39 @@ export class StateProjector {
     if (classification === "unknown") {
       return;
     }
+    if (source === "station" && classification === "idle") {
+      const runtime = this.runtimeStatuses.get(robotId);
+
+      if (
+        runtime &&
+        ["washing", "emptying"].includes(
+          this.classifyStatus(String(runtime.station ?? "")),
+        )
+      ) {
+        const device = await this.adapter.getObjectAsync(
+          `devices.${this.requireObjectId(robotId)}`,
+        );
+
+        if ([
+          "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+        ].includes(String(device?.native?.deviceClass ?? ""))) {
+          runtime.station = "";
+
+          const next = this.effectiveRuntimeStatus(
+            runtime,
+            "clean",
+            this.cleaningActive.has(robotId),
+          );
+
+          if (next) {
+            await this.updateRobotStatus(robotId, next);
+          }
+
+          return;
+        }
+      }
+    }
+
     if (classification === "charging" && this.isAirDryingActive(robotId)) {
       return;
     }

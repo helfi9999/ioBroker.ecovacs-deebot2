@@ -280,3 +280,19 @@ Continuous driving trails were confirmed on a T80 OMNI with beta 4.
 Further hardware validation of runtime status is required.
 Native V2 driving trace processing remains unimplemented.
 The ioBroker-specific installation issue remains open.
+
+
+### 0.10.128-beta.6
+
+- Recognize returning from WorkState station activity.
+- Integrate automatic dust emptying, mop washing and drying.
+- Calculate remaining drying time.
+- Preserve driving trails during intermediate station cycles.
+- Suppress conflicting legacy station reports.
+- Retain legacy fallback and model-specific safeguards.
+- Add 21 automated regression and integration tests.
+
+Hardware validation of the new station integration remains pending.
+Live position latency, configurable map colors and cleaning type
+require further investigation.
+Native V2 driving trace processing remains unimplemented.

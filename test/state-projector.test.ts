@@ -1916,9 +1916,23 @@ void test("Status diagnostics remain disabled by default", () => {
 });
 
 
-for (const model of ["02qwum", "ilt3k8"]) {
+for (const [model, stationFlow, dryingFlow] of [
+  ["02qwum", false, false],
+  ["ilt3k8", false, false],
+  ["02qwum", true, false],
+  ["9eamof", true, false],
+  ["ilt3k8", true, true],
+  ["ilt3k8", true, false],
+] as const) {
+  const midCycleFlow = model === "ilt3k8" && stationFlow && !dryingFlow;
   void test(
-    `WorkState sustains the driving trail: ${model}`,
+    midCycleFlow
+      ? `WorkState X9 intermediate station cycle: ${model}`
+      : dryingFlow
+      ? `WorkState X9 drying lifecycle: ${model}`
+      : stationFlow
+      ? `WorkState station lifecycle: ${model}`
+      : `WorkState sustains the driving trail: ${model}`,
     async (testContext) => {
       const Protocol = mapIntegrationRequire(
         "./library/950type/ecovacsMQTT_JSON",
@@ -1967,8 +1981,17 @@ for (const model of ["02qwum", "ilt3k8"]) {
       const adapter = {
         namespace: "ecovacs-deebot2.0",
         config: {},
-        getStateAsync: async () => null,
-        getObjectAsync: async () => null,
+        getStateAsync: async (id: string) =>
+          (dryingFlow || midCycleFlow) &&
+          id.endsWith(".control.cleaning.cleaningMode")
+            ? { val: 0 }
+            : null,
+        setInterval: () => 1,
+        clearInterval: () => {},
+        getObjectAsync: async (id: string) =>
+          id === "devices.TestRobot"
+            ? { native: { deviceClass: model } }
+            : null,
         getForeignObjectsAsync: async () => ({}),
         extendObjectAsync: async () => {},
         setStateAsync: async (
@@ -1992,6 +2015,16 @@ for (const model of ["02qwum", "ilt3k8"]) {
       const internal = projector as unknown as {
         robotObjectIds: Map<string, string>;
         cleaningActive: Set<string>;
+        autoEmptyActive: Set<string>;
+        runtimeStatuses: Map<string, { station?: string }>;
+        airDryingStartedAt: Map<string, number>;
+        airDryingTimers: Map<string, unknown>;
+        writeAirDryingTimes(id: string): Promise<void>;
+        setRobotTelemetry(
+          id: string,
+          path: string,
+          value: boolean | number,
+        ): Promise<void>;
         lastCleaningSignalAt: Map<string, number>;
         cleaningStartedAt: Map<string, number>;
         trailFinishTimers: Map<string, unknown>;
@@ -2040,6 +2073,23 @@ for (const model of ["02qwum", "ilt3k8"]) {
       transport.onTelemetryUpdate((path, value) => {
         if (path === "cleanStatus") {
           cleanStatuses.push(value);
+        }
+        if (
+          stationFlow &&
+          path === "station.autoEmpty.stationActive" &&
+          typeof value === "boolean"
+        ) {
+          pending = pending.then(() =>
+            internal.setRobotTelemetry("robot", path, value),
+          );
+        }
+        if (dryingFlow && (
+          (path === "extended.airDryingActive" && typeof value === "boolean") ||
+          (path === "extended.airDryingDuration" && typeof value === "number")
+        )) {
+          pending = pending.then(() =>
+            internal.setRobotTelemetry("robot", path, value),
+          );
         }
       });
 
@@ -2090,6 +2140,11 @@ for (const model of ["02qwum", "ilt3k8"]) {
 
         await pending;
       };
+
+      if (dryingFlow) {
+        bot.emit("DryingDuration", 120);
+        await pending;
+      }
 
       await position(100, 100);
       await workState(0);
@@ -2194,13 +2249,53 @@ for (const model of ["02qwum", "ilt3k8"]) {
         "cleaning",
       ]);
 
+      if (midCycleFlow) {
+        await position(0, 0);
+        const points = internal.trails.get("robot")?.length ?? 0;
+
+        const station = async (state: string) => {
+          await protocol.handleMessagePayload("onWorkState", {
+            paused: 0,
+            robotState: { state: "cleaning" },
+            stationState: { state },
+          });
+          await pending;
+        };
+
+        await station("emptying");
+        assert.ok(internal.autoEmptyActive.has("robot"));
+        assert.equal(reports.at(-1), "emptying");
+
+        await station("emptying");
+        assert.equal(reports.at(-1), "emptying");
+
+        await station("washing");
+        assert.equal(reports.at(-1), "washing");
+        assert.ok(internal.cleaningActive.has("robot"));
+
+        await station("idle");
+        assert.ok(internal.cleaningActive.has("robot"));
+        assert.notEqual(
+          internal.runtimeStatuses.get("robot")?.station,
+          "washing",
+        );
+
+        await position(200, 150);
+        assert.ok((internal.trails.get("robot")?.length ?? 0) > points);
+        return;
+      }
+
       // Complete the cleaning session.
       await protocol.handleMessagePayload(
         "onWorkState",
         {
           paused: 0,
-          robotState: { state: "returning" },
-          stationState: { state: "idle" },
+          robotState: {
+            state: stationFlow ? "idle" : "returning",
+          },
+          stationState: {
+            state: stationFlow ? "gocharging" : "idle",
+          },
         },
       );
 
@@ -2230,14 +2325,83 @@ for (const model of ["02qwum", "ilt3k8"]) {
       // Simulate arrival at the charging station.
       await position(0, 0);
 
-      await protocol.handleMessagePayload(
-        "onWorkState",
-        {
+      if (stationFlow) {
+        await protocol.handleMessagePayload("onWorkState", {
           paused: 0,
-          robotState: { state: "charging" },
+          robotState: { state: "idle" },
+          stationState: { state: "emptying" },
+        });
+
+        await pending;
+        assert.equal(reports.at(-1), "emptying");
+        assert.ok(internal.autoEmptyActive.has("robot"));
+
+        if (dryingFlow) {
+          const station = async (state: string, robotState = "idle") => {
+            await protocol.handleMessagePayload("onWorkState", {
+              paused: 0,
+              robotState: { state: robotState },
+              stationState: { state },
+            });
+            await pending;
+          };
+
+          await station("washing");
+          assert.equal(reports.at(-1), "washing");
+
+          await station("drying");
+          assert.equal(reports.at(-1), "drying");
+
+          const base = "devices.TestRobot.info.extended.";
+          assert.equal(writes.get(base + "airDryingActive"), true);
+          assert.equal(writes.get(base + "airDryingRemainingTime"), 120);
+          assert.equal(internal.airDryingTimers.size, 1);
+
+          internal.airDryingStartedAt.set("robot", Date.now() - 600_000);
+          await internal.writeAirDryingTimes("robot");
+
+          assert.equal(writes.get(base + "airDryingActiveTime"), 10);
+          assert.equal(writes.get(base + "airDryingRemainingTime"), 110);
+
+          await station("drying", "charging");
+          assert.equal(reports.at(-1), "drying");
+
+          await station("idle");
+          assert.equal(writes.get(base + "airDryingActive"), false);
+          assert.equal(writes.get(base + "airDryingRemainingTime"), 0);
+          assert.equal(internal.airDryingTimers.size, 0);
+
+          bot.emit("ChargeState", "charging");
+          await pending;
+          assert.equal(reports.at(-1), "charging");
+          return;
+        }
+
+        const afterEmptying = reports.length;
+
+        await protocol.handleMessagePayload("onWorkState", {
+          paused: 0,
+          robotState: { state: "idle" },
           stationState: { state: "idle" },
-        },
-      );
+        });
+
+        await pending;
+        assert.ok(!internal.autoEmptyActive.has("robot"));
+        assert.ok(!(reports.slice(afterEmptying) as string[]).includes("returning"));
+      }
+
+      if (stationFlow) {
+        bot.emit("ChargeState", "charging");
+      } else {
+        await protocol.handleMessagePayload(
+          "onWorkState",
+          {
+            paused: 0,
+            robotState: { state: "charging" },
+            stationState: { state: "idle" },
+          },
+        );
+      }
 
       await pending;
 

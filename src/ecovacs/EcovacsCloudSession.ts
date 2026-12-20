@@ -579,6 +579,7 @@ export class VacBotTransport implements RobotTransport {
   private readonly mapDiagnosticsEnabled: boolean;
   private lastWorkState?: {
     status: string;
+    stationStatus?: string;
     receivedAt: number;
   };
   private readonly listeners = new Set<
@@ -919,6 +920,16 @@ export class VacBotTransport implements RobotTransport {
         this.emitTelemetry("consumables.dustBagFull", stationStatus === 5);
       }
       const { dustBagFull: _dustBagFull, ...station } = status;
+      const workStation = this.lastWorkState?.stationStatus;
+
+      if (
+        this.hasFreshWorkState() &&
+        workStation &&
+        workStation !== "unknown"
+      ) {
+        delete station.stationActive;
+      }
+
       this.emitTelemetryFields("station.autoEmpty", station);
     });
     this.listen("ChildLock", (value) =>
@@ -961,9 +972,11 @@ export class VacBotTransport implements RobotTransport {
     this.listen("DryingDuration", (value) =>
       this.emitTelemetry("extended.airDryingDuration", Number(value)),
     );
-    this.listen("AirDryingState", (value) =>
-      this.emitTelemetry("extended.airDryingState", apiValueToString(value)),
-    );
+    this.listen("AirDryingState", (value) => {
+      if (!this.hasFreshStationWorkState()) {
+        this.emitTelemetry("extended.airDryingState", apiValueToString(value));
+      }
+    });
     this.listen("AICleanItemState", (value) => this.handleAiTelemetry(value));
     this.listen("Error", (value) => {
       this.lastErrorDescription = apiValueToString(value).trim();
@@ -975,7 +988,9 @@ export class VacBotTransport implements RobotTransport {
     );
     this.listen("StationState", (value) => {
       this.handleStationTelemetry(value);
-      this.emitStatus(value, "station");
+      if (!this.hasFreshStationWorkState()) {
+        this.emitStatus(value, "station");
+      }
     });
   }
 
@@ -1440,18 +1455,20 @@ export class VacBotTransport implements RobotTransport {
       return;
     }
     const station = value as Record<string, unknown>;
-    this.emitTelemetry(
-      "extended.cleaningStationActive",
-      station.isActive === true,
-    );
-    this.emitTelemetry(
-      "extended.selfCleaningActive",
-      station.isSelfCleaning === true,
-    );
-    this.emitTelemetry(
-      "extended.airDryingActive",
-      station.isAirDrying === true,
-    );
+    if (!this.hasFreshStationWorkState()) {
+      this.emitTelemetry(
+        "extended.cleaningStationActive",
+        station.isActive === true,
+      );
+      this.emitTelemetry(
+        "extended.selfCleaningActive",
+        station.isSelfCleaning === true,
+      );
+      this.emitTelemetry(
+        "extended.airDryingActive",
+        station.isAirDrying === true,
+      );
+    }
     const active = Boolean(station.state);
     const type = Number(station.type);
     if (typeof station.state === "number") {
@@ -1459,6 +1476,9 @@ export class VacBotTransport implements RobotTransport {
     }
     if (Number.isFinite(type)) {
       this.emitTelemetry("extended.cleaningStation.type", type);
+    }
+    if (this.hasFreshStationWorkState()) {
+      return;
     }
     const operationCode = !active ? 0 : type === 2 ? 2 : type === 3 ? 3 : 1;
     this.emitTelemetry("extended.cleaningStation.operationCode", operationCode);
@@ -1774,6 +1794,12 @@ export class VacBotTransport implements RobotTransport {
     return age >= 0 && age < 75_000;
   }
 
+  private hasFreshStationWorkState(): boolean {
+    const station = this.lastWorkState?.stationStatus;
+    return this.hasFreshWorkState() &&
+      station !== undefined && station !== "unknown";
+  }
+
   private handleWorkState(value: unknown): void {
     if (
       !this.supportsWorkState() ||
@@ -1789,23 +1815,18 @@ export class VacBotTransport implements RobotTransport {
       stationStatus?: unknown;
     };
 
-    const status = report.status;
+    const robotStatus = report.status;
 
     if (
-      typeof status !== "string" ||
+      typeof robotStatus !== "string" ||
       ![
         "cleaning", "paused", "returning",
         "charging", "idle",
-      ].includes(status)
+      ].includes(robotStatus)
     ) {
       this.logMapDiagnostic("WorkState rejected", undefined);
       return;
     }
-
-    this.lastWorkState = {
-      status,
-      receivedAt: Date.now(),
-    };
 
     const stationStatus =
       typeof report.stationStatus === "string" &&
@@ -1814,9 +1835,49 @@ export class VacBotTransport implements RobotTransport {
         ? report.stationStatus
         : "unknown";
 
+    const status =
+      robotStatus === "idle" && stationStatus === "gocharging"
+        ? "returning"
+        : robotStatus;
+
+    const previousStation = this.lastWorkState?.stationStatus;
+    const stationChanged =
+      !this.hasFreshStationWorkState() || previousStation !== stationStatus;
+
+    this.lastWorkState = {
+      status,
+      stationStatus,
+      receivedAt: Date.now(),
+    };
+
+    if (stationStatus !== "unknown") {
+      this.emitTelemetry(
+        "station.autoEmpty.stationActive",
+        stationStatus === "emptying",
+      );
+    }
+
+    if (stationStatus !== "unknown" && stationChanged) {
+      const washing = stationStatus === "washing";
+      const drying = stationStatus === "drying";
+      const emptying = stationStatus === "emptying";
+
+      this.emitTelemetry("extended.cleaningStationActive",
+        washing || drying || emptying);
+      this.emitTelemetry("extended.selfCleaningActive", washing);
+      this.emitTelemetry("extended.airDryingActive", drying);
+      this.emitTelemetry("extended.airDryingState", drying ? "drying" : "idle");
+      this.emitTelemetry("extended.cleaningStation.operationCode",
+        washing ? 3 : drying ? 2 : emptying ? 1 : 0);
+      this.emitTelemetry("extended.cleaningStation.operation",
+        washing ? "Selbstreinigung" : drying ? "Trocknung" :
+          emptying ? "Staubentleerung" : "Inaktiv");
+    }
+
     this.logMapDiagnostic(
-      "WorkState accepted category=" + status +
-        " station=" + stationStatus,
+      "WorkState accepted category=" + robotStatus +
+        " station=" + stationStatus +
+        " effective=" + status,
       undefined,
     );
 
@@ -1824,21 +1885,32 @@ export class VacBotTransport implements RobotTransport {
       this.emitTelemetry("cleanStatus", "idle");
       this.emitTelemetry("chargeStatus", "charging");
       this.emitStatus("charging", "charge");
-      return;
+    } else {
+      this.emitTelemetry("cleanStatus", status);
+
+      if (["cleaning", "paused", "returning"].includes(status)) {
+        this.emitTelemetry("chargeStatus", "idle");
+      }
+
+      if (status === "paused") {
+        this.startPositionPolling();
+      }
+
+      this.emitStatus(status, "clean");
     }
 
-    this.emitTelemetry("cleanStatus", status);
-
-    if (["cleaning", "paused", "returning"].includes(status)) {
-      this.emitTelemetry("chargeStatus", "idle");
+    if (
+      stationStatus === "washing" ||
+      stationStatus === "drying" ||
+      stationStatus === "emptying"
+    ) {
+      this.emitStatus(stationStatus, "station");
+    } else if (
+      stationStatus === "idle" &&
+      ["washing", "drying", "emptying"].includes(previousStation ?? "")
+    ) {
+      this.emitStatus("idle", "station");
     }
-
-    if (status === "paused") {
-      // Keep runtime polling alive while waiting for resume.
-      this.startPositionPolling();
-    }
-
-    this.emitStatus(status, "clean");
   }
 
   private emitStatus(

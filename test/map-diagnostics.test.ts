@@ -1166,3 +1166,190 @@ void test("Legacy charge telemetry remains unchanged", () => {
 
   assert.deepEqual(chargeStatuses, ["charging", "idle"]);
 });
+
+for (const model of [
+  "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+]) {
+  void test(`WorkState station gocharging indicates return: ${model}`, () => {
+    const { bot, transport } = createWaterIntegrationTransport();
+    Object.assign(bot, { deviceClass: model });
+
+    const received: unknown[][] = [];
+
+    transport.onStatusUpdate((status, source) =>
+      received.push([status, source]),
+    );
+
+    bot.emit("WorkState", {
+      status: "idle",
+      stationStatus: "gocharging",
+    });
+
+    bot.emit("CleanReport", "idle");
+    bot.emit("ChargeState", "charging");
+
+    assert.deepEqual(received, [["returning", "clean"]]);
+  });
+}
+
+for (const model of [
+  "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+]) {
+  void test(`WorkState controls auto-empty telemetry: ${model}`, () => {
+    const { bot, transport } = createWaterIntegrationTransport();
+    Object.assign(bot, { deviceClass: model });
+
+    const active: unknown[] = [];
+    const codes: unknown[] = [];
+
+    transport.onTelemetryUpdate((path, value) => {
+      if (path === "station.autoEmpty.stationActive") {
+        active.push(value);
+      }
+      if (path === "station.autoEmpty.stationStatus") {
+        codes.push(value);
+      }
+    });
+
+    bot.emit("WorkState", {
+      status: "idle", stationStatus: "gocharging",
+    });
+    bot.emit("WorkState", {
+      status: "idle", stationStatus: "emptying",
+    });
+    bot.emit("AutoEmptyStatus", {
+      stationActive: false, stationStatus: 0,
+    });
+    bot.emit("WorkState", {
+      status: "idle", stationStatus: "idle",
+    });
+    bot.emit("AutoEmptyStatus", {
+      stationActive: true, stationStatus: 1,
+    });
+    bot.emit("WorkState", {
+      status: "idle", stationStatus: "unknown",
+    });
+    bot.emit("AutoEmptyStatus", { stationActive: true });
+
+    assert.deepEqual(active, [false, true, false, true]);
+    assert.deepEqual(codes, [0, 1]);
+  });
+}
+
+for (const model of [
+  "02qwum", "9eamof", "k8qkc7", "ilt3k8", "lwmdoj",
+]) {
+  void test(`WorkState washing and drying telemetry: ${model}`, () => {
+    const { bot, transport } = createWaterIntegrationTransport();
+    Object.assign(bot, { deviceClass: model });
+
+    const values = new Map<string, unknown>();
+
+    transport.onTelemetryUpdate((path, value) =>
+      values.set(path, value),
+    );
+
+    const legacyIdle = {
+      state: 0,
+      type: 0,
+      isActive: false,
+      isSelfCleaning: false,
+      isAirDrying: false,
+    };
+
+    bot.emit("WorkState", {
+      status: "idle", stationStatus: "washing",
+    });
+    bot.emit("StationState", legacyIdle);
+
+    assert.equal(values.get("extended.selfCleaningActive"), true);
+    assert.equal(values.get("extended.cleaningStationActive"), true);
+    assert.equal(
+      values.get("extended.cleaningStation.operation"),
+      "Selbstreinigung",
+    );
+
+    bot.emit("WorkState", {
+      status: "idle", stationStatus: "drying",
+    });
+    bot.emit("StationState", legacyIdle);
+    bot.emit("AirDryingState", "idle");
+
+    assert.equal(values.get("extended.selfCleaningActive"), false);
+    assert.equal(values.get("extended.airDryingActive"), true);
+    assert.equal(values.get("extended.airDryingState"), "drying");
+    assert.equal(values.get("extended.cleaningStation.operation"), "Trocknung");
+
+    bot.emit("WorkState", {
+      status: "idle", stationStatus: "idle",
+    });
+
+    assert.equal(values.get("extended.airDryingActive"), false);
+    assert.equal(values.get("extended.cleaningStationActive"), false);
+    assert.equal(values.get("extended.cleaningStation.operation"), "Inaktiv");
+
+    // Station activity during an interrupted cleaning job.
+    bot.emit("WorkState", {
+      status: "cleaning", stationStatus: "washing",
+    });
+
+    assert.equal(values.get("cleanStatus"), "cleaning");
+    assert.equal(values.get("extended.selfCleaningActive"), true);
+
+    // Keep the original legacy state and type values separate.
+    assert.equal(values.get("extended.cleaningStation.type"), 0);
+    assert.equal(values.get("extended.cleaningStation.state"), 0);
+  });
+}
+
+void test("WorkState station fallback remains available", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  Object.assign(bot, { deviceClass: "ilt3k8" });
+
+  const values = new Map<string, unknown>();
+  transport.onTelemetryUpdate((path, value) =>
+    values.set(path, value),
+  );
+
+  bot.emit("WorkState", {
+    status: "idle", stationStatus: "drying",
+  });
+
+  assert.equal(values.get("extended.airDryingActive"), true);
+
+  const internal = transport as unknown as {
+    lastWorkState: { receivedAt: number };
+  };
+
+  internal.lastWorkState.receivedAt = Date.now() - 76_000;
+
+  bot.emit("StationState", {
+    state: 0, type: 0, isActive: false,
+    isSelfCleaning: false, isAirDrying: false,
+  });
+
+  assert.equal(values.get("extended.airDryingActive"), false);
+});
+
+void test("Legacy station processing remains unchanged", () => {
+  const { bot, transport } = createWaterIntegrationTransport();
+  Object.assign(bot, { deviceClass: "legacy-model" });
+
+  const values = new Map<string, unknown>();
+  transport.onTelemetryUpdate((path, value) =>
+    values.set(path, value),
+  );
+
+  bot.emit("WorkState", {
+    status: "idle", stationStatus: "drying",
+  });
+
+  bot.emit("StationState", {
+    state: 1, type: 3, isActive: true,
+    isSelfCleaning: true, isAirDrying: false,
+  });
+
+  assert.equal(values.get("extended.selfCleaningActive"), true);
+  assert.equal(values.get("extended.airDryingActive"), false);
+  assert.equal(values.get("extended.cleaningStation.operation"), "Selbstreinigung");
+});
