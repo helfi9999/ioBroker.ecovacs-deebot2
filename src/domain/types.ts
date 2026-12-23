@@ -154,6 +154,7 @@ export interface MapSnapshot {
   rooms: Room[];
   outlines?: MapOutlinePoint[][];
   blockLines?: Point[][];
+  noGoZones?: Point[][];
   robotPosition: Point | null;
   dockPosition: Point | null;
   currentRoomId?: string | null;

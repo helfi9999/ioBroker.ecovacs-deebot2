@@ -6,6 +6,61 @@ const constants = require('../constants');
 const map = require('../mapInfo');
 
 class EcovacsMQTT_JSON extends EcovacsMQTT {
+    async applyT30Zones(command, response) {
+        const mid = String(command.args.mid);
+        const list = command.zoneList;
+        if (!list || this.vacBot.zoneRequests?.get(mid) !== list) return;
+        const body = response?.resp?.body;
+        const data = body?.data;
+        if (!(response?.result === 'ok' || response?.ret === 'ok') ||
+            ![0,'0'].includes(body?.code) || !data ||
+            (data.mid != null && String(data.mid) !== mid) ||
+            (data.type != null && data.type !== 'vw')) return;
+        let rows = data.subsets;
+        if (typeof rows === 'string') {
+            if (rows.length > 131072) return;
+            if (rows.trim().startsWith('[')) {
+                rows = JSON.parse(rows);
+            } else {
+                if (!/^[A-Za-z0-9+/]+={0,2}$/.test(rows)) return;
+                const raw = Buffer.from(rows,'base64');
+                if (raw.length < 10) return;
+                if (raw.readUInt32LE(0) === 0xfd2fb528) {
+                    rows = JSON.parse(require('node:zlib').zstdDecompressSync(raw,
+                        {maxOutputLength:262144}).toString('utf8'));
+                } else {
+                    if (raw[0] !== 93 || raw.readUInt32LE(1) > 16777216 ||
+                        !raw.readUInt32LE(5) || raw.readUInt32LE(5) > 262144) return;
+                    const text = await require('../mapTemplate').mapPieceToIntArray(rows);
+                    if (text.length > 262144) return;
+                    rows = JSON.parse(typeof text === 'string' ? text : Buffer.from(text).toString('utf8'));
+                }
+            }
+        }
+        if (!Array.isArray(rows) || !rows.length || rows.length > 64) return;
+        const ids = new Set(list.mapVirtualWalls.map(item => String(item.mapVirtualBoundaryID)));
+        if (ids.size !== rows.length) return;
+        const zones = [];
+        for (const row of rows) {
+            if (!Array.isArray(row) || row.length !== 9 ||
+                !row.every(v => ['string','number'].includes(typeof v) &&
+                    /^-?[0-9]+(?:[.][0-9]+)?$/.test(String(v)) && Math.abs(Number(v)) <= 10000000) ||
+                !ids.delete(String(row[0]))) return;
+            const points = [1,3,5,7].map(i => ({x:Number(row[i]), y:Number(row[i+1])}));
+            const cx = points.reduce((s,p) => s+p.x,0)/4;
+            const cy = points.reduce((s,p) => s+p.y,0)/4;
+            points.sort((a,b) => Math.atan2(a.y-cy,a.x-cx)-Math.atan2(b.y-cy,b.x-cx));
+            const edges = points.map((p,i) => [points[(i+1)%4].x-p.x,points[(i+1)%4].y-p.y]);
+            if (edges.some(([x,y],i) => {
+                const [a,b] = edges[(i+1)%4];
+                return x*b-y*a <= 0 || Math.abs(x*a+y*b) > 0.035*Math.hypot(x,y)*Math.hypot(a,b);
+            })) return;
+            zones.push(points);
+        }
+        if (!ids.size && this.vacBot.zoneRequests?.get(mid) === list) {
+            this.emit('T30Zones',{mapID:mid,zones});
+        }
+    }
     /**
      * @param {Object} vacBot - the VacBot object
      * @param {string} user - the userId retrieved by the Ecovacs API

@@ -27,6 +27,7 @@ export interface MapUpdate {
   rooms?: Room[];
   outlines?: MapOutlinePoint[][];
   blockLines?: Point[][];
+  noGoZones?: Point[][];
   robotPosition?: Point | null;
   dockPosition?: Point | null;
   currentRoomId?: string | null;
@@ -130,6 +131,7 @@ export class MapManager {
             : undefined,
           outlines: this.parseMapLines(value.mapOutlines),
           blockLines: this.parseMapLines(value.mapBlockLines),
+          ...(Array.isArray(value.mapNoGoZones)?{noGoZones:this.parseMapLines(value.mapNoGoZones)}:{}),
           robotPosition: isCurrentMap ? source.robotPosition : null,
           dockPosition: isCurrentMap ? source.dockPosition : null,
           currentRoomId: isCurrentMap ? source.currentRoomId : null,
@@ -179,6 +181,8 @@ export class MapManager {
       blockLines: structuredClone(
         input.blockLines ?? previous?.blockLines ?? [],
       ),
+      ...((input.noGoZones ?? previous?.noGoZones) ?
+        {noGoZones:structuredClone(input.noGoZones ?? previous?.noGoZones ?? [])}:{}),
       rooms: input.rooms
         ? structuredClone(input.rooms)
         : structuredClone(previous?.rooms ?? []),

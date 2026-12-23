@@ -319,3 +319,11 @@ Experimental T80 and X9 OMNI update.
 
 Hardware and VIS2 validation is pending, including both tank warnings and long-running delays.
 The trail still uses position samples. Native V2 trace decoding is not included.
+
+### 0.10.128-beta.8
+
+- Display rectangular T30 virtual walls as dashed red zones in SVG and HTML on supported floors without mop-only zones. Map diagnostics can stay disabled.
+- Merge identical pending map updates per robot while preserving position and floor changes.
+- Clear stale descriptions when a different error code arrives without a new message.
+
+Automatic carpet rendering remains open. Missing station alerts and long-running delays still need hardware verification.

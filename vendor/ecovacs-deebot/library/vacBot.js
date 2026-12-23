@@ -466,6 +466,25 @@ class VacBot {
         if (mapObject) {
             mapObject['mapVirtualBoundaries'] = [];
             const virtualBoundariesCombined = [...virtualBoundaries['mapVirtualWalls'], ...virtualBoundaries['mapNoMopZones']];
+            if (['z4lvk7','822x8d'].includes(this.deviceClass) && !virtualBoundaries.mapNoMopZones.length) {
+                for(const zone of virtualBoundariesCombined) mapObject.mapVirtualBoundaries.push(zone.toJSON());
+                this.handleZeroVirtualBoundariesForMap(mapID);
+                if(/^[1-9][0-9]{0,18}$/.test(String(mapID))) {
+                    const seen=this.zoneRequests??=new Map();
+                    if(seen.get(String(mapID))===virtualBoundaries) return;
+                    seen.set(String(mapID),virtualBoundaries);
+                    if(!virtualBoundaries.mapVirtualWalls.length) {
+                        this.ecovacs?.emit?.('T30Zones',{mapID:String(mapID),zones:[]});
+                        return;
+                    }
+                    const Command=require('./950type/command').GetMapVirtualBoundaries_V2;
+                    const cmd=new Command(mapID,'vw');
+                    Object.defineProperty(cmd,'t30ZoneRequest',{value:true});
+                    Object.defineProperty(cmd,'zoneList',{value:virtualBoundaries});
+                    this.sendCommand(cmd);
+                }
+                return;
+            }
             const virtualBoundaryArray = [];
             for (const i in virtualBoundariesCombined) {
                 if (virtualBoundariesCombined.hasOwnProperty(i)) {

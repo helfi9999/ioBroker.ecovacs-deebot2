@@ -4154,3 +4154,71 @@ void test("Beta7 old cleaning mode is discarded after return", () => {
   bot.emit("CurrentStats", { cleanType: "" });
   assert.equal(values.get("statistics.current.cleanType"), "");
 });
+
+function queueProbe() {
+  const p = new StateProjector({ config: {} } as never, new EventBus()) as unknown as {
+    projectMapSnapshot(robot: string, snapshot: {revision: number}): Promise<void>;
+    setMapSnapshot(robot: string, snapshot: unknown): Promise<void>;
+    waitingMapTail: Map<string, unknown>;
+    mapProjectionQueues: Map<string, unknown>;
+  };
+  const writes: number[] = [];
+  p.projectMapSnapshot = async (_, snapshot) => { writes.push(snapshot.revision); };
+  const send = (revision: number, x = 1, mapId = "1", robot = "sky") =>
+    p.setMapSnapshot(robot, { revision, updatedAt: String(revision), mapId,
+      robotPosition: { x, y: 1 }, rooms: [] });
+  return { p, writes, send };
+}
+
+void test("Queue probe merges only adjacent identical waiting frames", async () => {
+  const { p, writes, send } = queueProbe();
+  await Promise.all([send(1), send(2), send(3, 2), send(4), send(5)]);
+  assert.deepEqual(writes, [2, 3, 5]);
+  assert.equal(p.waitingMapTail.size, 0);
+  assert.equal(p.mapProjectionQueues.size, 0);
+});
+
+void test("Queue probe isolates floors and robots", async () => {
+  const { writes, send } = queueProbe();
+  await Promise.all([send(1), send(2, 1, "2"), send(3, 1, "2", "luna"), send(4)]);
+  assert.deepEqual(writes.sort(), [1, 2, 3, 4]);
+});
+
+void test("Queue probe retains fresh updates after a failed write", async () => {
+  const { p, send } = queueProbe();
+  let count = 0;
+  p.projectMapSnapshot = async () => { if (!count++) throw new Error("offline"); };
+  const results = await Promise.allSettled([send(1), send(2), send(3, 2)]);
+  assert.deepEqual(results.map(r => r.status), ["rejected", "rejected", "fulfilled"]);
+  assert.equal(p.waitingMapTail.size, 0);
+  assert.equal(p.mapProjectionQueues.size, 0);
+});
+
+for (const [code, expected] of [
+  [301, "FreshWaterBox empty"],
+  [302, "Abwassertank voll"],
+  [304, "Abwassertank fehlt"],
+  [318, "Schmutzwassertank voll"],
+  [500, "Ecovacs-Fehler 500"],
+  [100, ""],
+] as const) {
+  void test("Paired error descriptions " + code, async (t) => {
+    const bot = Object.assign(new EventEmitter(), {
+      deviceClass: "9eamof", is950type: () => true, hasMoppingSystem: () => true,
+      run: () => {}, mapDataObjectQueue: [],
+    });
+    const transport = new VacBotTransport(bot, undefined, testTimerService);
+    t.after(async () => { await transport.disconnect(); });
+    const values = new Map<string, unknown>();
+    transport.onTelemetryUpdate((k,v) => { values.set(k,v); });
+    bot.emit("Error", "FreshWaterBox empty");
+    bot.emit("ErrorCode", "301");
+    bot.emit("ErrorCode", String(code));
+    assert.equal(values.get("extended.errorMessage"), expected);
+    assert.equal(values.get("consumables.freshWaterEmpty"), code === 301);
+    assert.equal(values.get("consumables.wasteWaterFull"), code === 302 || code === 318);
+    bot.emit("Error", "New description");
+    bot.emit("ErrorCode", "303");
+    assert.equal(values.get("extended.errorMessage"), "New description");
+  });
+}

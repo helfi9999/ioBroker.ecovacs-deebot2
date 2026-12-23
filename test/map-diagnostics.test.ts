@@ -1353,3 +1353,26 @@ void test("Legacy station processing remains unchanged", () => {
   assert.equal(values.get("extended.airDryingActive"), false);
   assert.equal(values.get("extended.cleaningStation.operation"), "Selbstreinigung");
 });
+
+void test("T30 no-go floor isolation, late delivery and clear",async()=>{
+  const bot=Object.assign(new EventEmitter(),{deviceClass:"z4lvk7",is950type:()=>true,mapDataObjectQueue:[],run:()=>{}});
+  const transport=new VacBotTransport(bot,undefined,{
+    setTimeout:()=>undefined,clearTimeout:()=>{},setInterval:()=>undefined,clearInterval:()=>{},
+  },false);
+  const manager=new MapManager(new EventBus());
+  const rendered=new Map<string,string>();
+  transport.onMapUpdate(update=>{
+    for(const input of manager.normalizeEcovacs("sky",update)) rendered.set(input.mapId,manager.update(input).svg);
+  });
+  const zones=[[{x:10,y:20},{x:30,y:20},{x:30,y:50},{x:10,y:50}]];
+  bot.emit("T30Zones",{mapID:"88",zones});
+  bot.emit("MapDataObject",["77","88"].map(mapID=>({mapID,mapSpotAreas:[]})));
+  assert.match(rendered.get("88")??"",/map-no-go-zone/);
+  assert.doesNotMatch(rendered.get("77")??"",/map-no-go-zone/);
+  bot.emit("T30Zones",{mapID:"77",zones});
+  assert.match(rendered.get("77")??"",/map-no-go-zone/);
+  bot.emit("T30Zones",{mapID:"77",zones:[]});
+  assert.doesNotMatch(rendered.get("77")??"",/map-no-go-zone/);
+  assert.match(rendered.get("88")??"",/map-no-go-zone/);
+  await transport.disconnect();
+});

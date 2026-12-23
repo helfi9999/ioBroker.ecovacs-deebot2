@@ -15,6 +15,7 @@ export interface SvgRenderInput {
   rooms: Room[];
   outlines?: MapOutlinePoint[][];
   blockLines?: Point[][];
+  noGoZones?: Point[][];
   robotPosition: Point | null;
   dockPosition: Point | null;
   currentRoomId?: string | null;
@@ -81,6 +82,7 @@ export class SvgRenderer {
       ...input.rooms.flatMap((room) => room.polygon),
       ...(input.outlines ?? []).flat(),
       ...(input.blockLines ?? []).flat(),
+      ...(input.noGoZones ?? []).flat(),
       ...(input.robotPosition ? [input.robotPosition] : []),
       ...(input.dockPosition ? [input.dockPosition] : []),
     ];
@@ -144,6 +146,11 @@ export class SvgRenderer {
       this.validRoomColor(options.blockLineColor) ?? "#ef4444",
       options.blockLineWidth,
     );
+    const noGoZones=(input.noGoZones??[]).map(poly=>
+      '<polygon class="map-no-go-zone" points="'+
+      poly.map(p=>this.n(p.x)+','+this.n(p.y)).join(' ')+
+      '" fill="#ef4444" fill-opacity="0.22" stroke="#ef4444" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" pointer-events="none" vector-effect="non-scaling-stroke"/>'
+    ).join("");
     const dock = input.dockPosition
       ? this.dock(input.dockPosition, markerSize)
       : "";
@@ -169,7 +176,7 @@ export class SvgRenderer {
       : "";
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="${this.n(viewX)} ${this.n(viewY)} ${this.n(viewWidth)} ${this.n(viewHeight)}" preserveAspectRatio="xMidYMid meet" style="display:block${svgTouchStyle}" role="img" aria-label="Karte ${this.escape(input.mapId)}" data-robot-id="${this.escape(input.robotId)}" data-map-id="${this.escape(input.mapId)}" data-rotation="${angle}" data-flip-y="true">` +
-      `<g class="map-content" transform="rotate(${angle} ${this.n(centerX)} ${this.n(centerY)})"><g class="rooms">${rooms}</g>${outlines}${blockLines}${customArea}${trail}<g class="room-labels">${labels}</g><g class="markers">${dock}${robot}</g></g></svg>`
+      `<g class="map-content" transform="rotate(${angle} ${this.n(centerX)} ${this.n(centerY)})"><g class="rooms">${rooms}</g>${outlines}${blockLines}${noGoZones}${customArea}${trail}<g class="room-labels">${labels}</g><g class="markers">${dock}${robot}</g></g></svg>`
     );
   }
 
@@ -508,6 +515,9 @@ export class SvgRenderer {
       outlines: input.outlines?.map(line =>
         line.map(value => ({ ...value, y: -value.y })),
       ),
+      noGoZones: input.noGoZones?.filter(poly=>poly.length===4 &&
+        poly.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))
+        .map(line=>line.map(p=>({x:p.x,y:-p.y}))),
       blockLines: input.blockLines?.map(line =>
         line.map(value => ({ ...value, y: -value.y })),
       ),

@@ -598,3 +598,13 @@ for (const kind of ["outline", "blockLine"] as const) {
     assert.equal(line("", -1), "");
   });
 }
+
+for(const angle of [0,90,180,270]) {
+  void test("T30 no-go overlay "+angle,()=>{
+    const svg=new SvgRenderer().render({robotId:"sky",mapId:"77",rooms:[],robotPosition:null,dockPosition:null,
+      noGoZones:[[{x:10,y:20},{x:30,y:20},{x:30,y:50},{x:10,y:50}]]},angle);
+    assert.ok(svg.includes('rotate('+angle+' '));
+    assert.match(svg,/class="map-no-go-zone" points="10,-20 30,-20 30,-50 10,-50"[^>]+stroke-dasharray="6 4"[^>]+pointer-events="none"/);
+    assert.doesNotMatch(svg,/data-room-id|carpet/);
+  });
+}

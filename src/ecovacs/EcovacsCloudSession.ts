@@ -623,6 +623,7 @@ export class VacBotTransport implements RobotTransport {
   >();
   private errorTelemetryInitialized = false;
   private lastErrorDescription = "";
+  private descriptionCode: number | undefined;
   private lastRuntimeErrorRequest?: number;
   private statsMode?: { value: string; at: number };
 
@@ -663,6 +664,28 @@ export class VacBotTransport implements RobotTransport {
       ]) {
         this.listen(event, (value) => this.logMapDiagnostic(event, value));
       }
+    }
+    if (["z4lvk7","822x8d"].includes(this.vacbot.deviceClass ?? "")) {
+      this.listen("T30Zones", value => {
+        const data=this.geometryRecord(value);
+        const id=this.geometryId(data?.mapID);
+        const rows=data?.zones;
+        if(!id || !Array.isArray(rows) || rows.length>64) return;
+        const zones:Point[][]=[];
+        for(const row of rows) {
+          if(!Array.isArray(row)||row.length!==4) return;
+          const polygon:Point[]=[];
+          for(const item of row) {
+            const pt=this.point(item);
+            if(!pt) return;
+            polygon.push(pt);
+          }
+          zones.push(polygon);
+        }
+        if(JSON.stringify(this.t30Zones.get(id))===JSON.stringify(zones)) return;
+        this.t30Zones.set(id,zones);
+        if(Array.isArray(this.maps) && this.maps.some(m=>this.geometryId(this.geometryRecord(m)?.mapID)===id)) this.emitMap();
+      });
     }
     this.listen("MapSetV2Diagnostic", (value) => {
       if (
@@ -1009,6 +1032,7 @@ export class VacBotTransport implements RobotTransport {
     this.listen("AICleanItemState", (value) => this.handleAiTelemetry(value));
     this.listen("Error", (value) => {
       this.lastErrorDescription = apiValueToString(value).trim();
+      this.descriptionCode = undefined;
       this.emitTelemetry("extended.errorMessage", this.lastErrorDescription);
     });
     this.listen("ErrorCode", (value) => this.handleErrorTelemetry(value));
@@ -1562,9 +1586,12 @@ export class VacBotTransport implements RobotTransport {
     };
     this.errorTelemetryInitialized = true;
     const normalizedCode = code === 100 ? 0 : code;
-    if (!normalizedCode) {
+    // A description belongs to its paired code, never to the next distinct fault.
+    if (!normalizedCode ||
+        (this.descriptionCode !== undefined && this.descriptionCode !== normalizedCode)) {
       this.lastErrorDescription = "";
     }
+    this.descriptionCode = normalizedCode;
 
     if (this.supportsWorkState() && this.mapDiagnosticsEnabled) {
       this.logMapDiagnostic(
@@ -2471,9 +2498,18 @@ export class VacBotTransport implements RobotTransport {
     });
   }
 
+  private readonly t30Zones = new Map<string,Point[][]>();
+
   private emitMap(): void {
+    const merged=this.mergeV2RoomGeometry();
+    const renderedMaps=Array.isArray(merged) && this.t30Zones.size ? merged.map(raw=>{
+      const floor=this.geometryRecord(raw);
+      const id=this.geometryId(floor?.mapID);
+      const zones=id?this.t30Zones.get(id):undefined;
+      return floor && zones ? {...floor,mapNoGoZones:structuredClone(zones)} : raw;
+    }) : merged;
     const update: RobotMapSourceUpdate = {
-      maps: this.mergeV2RoomGeometry(),
+      maps: renderedMaps,
       currentMapId: this.currentMapId,
       currentMapName: this.currentMapName,
       currentMapIndex: this.currentMapIndex,

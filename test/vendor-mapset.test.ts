@@ -2318,3 +2318,63 @@ void test("WorkState MQTT responses and notifications are decoded", async () => 
 
   assert.equal(events.length, 2);
 });
+
+for(const mode of ["valid","stale","wrong","duplicate","incomplete","badShape","wrongFloor","encoded"]) {
+  void test("T30 no-go protocol "+mode,async()=>{
+    const P=ecovacsRequire("./library/950type/ecovacsMQTT_JSON");
+    const p=Object.create(P.prototype);
+    const token={mapVirtualWalls:[0,1].map(mapVirtualBoundaryID=>({mapVirtualBoundaryID}))};
+    const output:unknown[]=[];
+    p.vacBot={deviceClass:"z4lvk7",mapDataObject:[],zoneRequests:new Map([["77",token]])};
+    p.emitMessage=()=>{};
+    p.emit=(name:string,data:unknown)=>{assert.equal(name,"T30Zones");output.push(data);};
+    const rows=[[0,1200,1200,1400,1200,1400,1600,1200,1600],
+      [1,3100,2100,3500,2100,3500,2300,3100,2300]];
+    if(mode==="duplicate") rows[1][0]=0;
+    if(mode==="wrong") rows[0][0]=2;
+    if(mode==="incomplete") rows.pop();
+    if(mode==="badShape") rows[0][1]=1600;
+    await p.applyT30Zones({name:"getMapSet_V2",t30ZoneRequest:true,zoneList:mode==="stale"?{}:token,args:{mid:"77",type:"vw"}},
+      {result:"ok",resp:{body:{code:0,data:{mid:mode==="wrongFloor"?"88":"77",type:"vw",subsets:mode==="encoded"?JSON.stringify(rows):rows.map(r=>r.map(String))}}}});
+    assert.deepEqual(output,(mode==="valid"||mode==="encoded")?[{mapID:"77",zones:rows.map(r=>[1,3,5,7].map(i=>({x:r[i],y:r[i+1]})))}]:[]);
+  });
+}
+for (const mode of ["vwFirst","mwFirst","empty","duplicate","newCycle","bad","timeout"]) {
+  void test("T30 boundary pairing " + mode, async () => {
+    const Bot=ecovacsRequire("./library/950type/vacBot");
+    const bot=Object.create(Bot.prototype);
+    const requests:string[]=[];
+    const timers:Array<()=>void>=[];
+    Object.assign(bot,{deviceClass:"z4lvk7",
+      mapVirtualBoundaries:{},mapVirtualBoundariesResponses:{"123":[false,false]},
+      mapTimeouts:new Set(),mapDataObject:[{mapID:"123"}],
+      mapDataObjectQueue:[{type:"GetVirtualBoundaries",mapID:"123"}],
+      sendCommand:(cmd:any)=>requests.push(cmd.name+"-"+cmd.args.type),
+      timerService:{setTimeout:(fn:()=>void)=>timers.push(fn)},handleMapDataReady:()=>{}});
+    const call=(type:string,subsets:unknown[])=>bot.handleMapSet({mid:"123",type,subsets});
+    const vw=mode==="empty"?[]:[{mssid:0},{mssid:1}];
+    const mw: unknown[] = [];
+    if(mode==="bad") {assert.equal(call("vw",[null]).mapsetEvent,"skip");return;}
+
+    const reverse=mode==="mwFirst";
+    assert.equal((reverse?call("mw",mw):call("vw",vw)).mapsetEvent,"skip");
+    if(mode==="duplicate") assert.equal(call("vw",vw).mapsetEvent,"skip");
+    const reply=reverse?call("vw",vw):call("mw",mw);
+    assert.equal(reply.mapsetEvent,"MapVirtualBoundaries");
+    await bot.handleMapVirtualBoundaries(reply.mapsetData);
+    assert.deepEqual(requests,vw.length?["getMapSet_V2-vw"]:[]);
+    await bot.handleMapVirtualBoundaries(reply.mapsetData);
+    assert.equal(requests.length,vw.length?1:0);
+    if(mode==="newCycle") {
+      bot.mapVirtualBoundariesResponses["123"]=[false,false];
+      call("vw",[]);
+      assert.equal(call("mw",[]).mapsetData.mapVirtualWalls.length,0);
+    }
+    if(mode==="timeout") {
+      bot.mapDataObjectQueue.push({mapID:"999",type:"GetVirtualBoundaryInfo"});
+      assert.equal(timers.length,0);
+      assert.equal(bot.mapDataObjectQueue.length,1);
+      assert.equal(bot.mapDataObjectQueue[0].mapID,"999");
+    }
+  });
+}

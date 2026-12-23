@@ -1057,6 +1057,27 @@ class VacBot_950type extends VacBot {
                 return {mapsetEvent: 'skip'};
             }
         }
+        // A valid empty list completes its half of a boundary request.
+        if (['z4lvk7','822x8d'].includes(this.deviceClass) &&
+            (payload.type === 'vw' || payload.type === 'mw')) {
+            const skip={mapsetEvent:'skip'};
+            const flags=this.mapVirtualBoundariesResponses[mapID];
+            if (!flags || !Array.isArray(payload.subsets) || payload.subsets.length>64 ||
+                !payload.subsets.every(row=>row && /^[0-9]{1,9}$/.test(String(row.mssid)))) return skip;
+            const side=payload.type==='vw'?0:1;
+            if(flags[side]) return skip;
+            if(!flags[0] && !flags[1]) this.mapVirtualBoundaries[mapID]=new map.EcovacsMapVirtualBoundaries(mapID);
+            const zones=this.mapVirtualBoundaries[mapID];
+            const ids=new Set();
+            for(const row of payload.subsets) {
+                if(ids.has(String(row.mssid))) continue;
+                ids.add(String(row.mssid));
+                zones.push(new map.EcovacsMapVirtualBoundary(row.mssid,payload.type),payload.type);
+            }
+            flags[side]=true;
+            if(!flags[0] || !flags[1]) return skip;
+            return {mapsetEvent:'MapVirtualBoundaries',mapsetData:zones};
+        }
         if (payload['subsets'] && !payload['subsets'].length) {
             tools.envLogWarn('Skipping message: subsets empty');
             return {mapsetEvent: 'skip'};

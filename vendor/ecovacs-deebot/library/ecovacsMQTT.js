@@ -202,8 +202,12 @@ class EcovacsMQTT extends Ecovacs {
                     headers: headers
                 });
                 response = res.data;
+                if (command.t30ZoneRequest === true) {
+                    return await this.applyT30Zones(command, response);
+                }
                 tools.envLogSuccess(`got response for '${command.name}' with id '${command.args.id}':`);
             } catch (e) {
+                if (command.t30ZoneRequest === true) return;
                 this.emitNetworkError(e.message, command.name);
                 throw e.message;
             }

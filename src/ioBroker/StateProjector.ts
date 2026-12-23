@@ -733,6 +733,13 @@ export class StateProjector {
     await this.adapter.setStateAsync(`${base}.unreachable`, !connected, true);
   }
 
+  private readonly waitingMapTail = new Map<string, {
+    signature: string;
+    snapshot: MapSnapshot;
+    pending: Promise<void>;
+    merged: number;
+  }>();
+
   private readonly mapProjectionQueues =
     new Map<string, Promise<void>>();
 
@@ -740,24 +747,41 @@ export class StateProjector {
     robotId: string,
     snapshot: MapSnapshot,
   ): Promise<void> {
+    // Only coalesce the still-waiting tail. Never skip a changed position,
+    // a floor transition, or an update after the previous write has started.
     const queuedAt = Date.now();
+    const signature = JSON.stringify({
+      ...snapshot, revision: 0, updatedAt: "", svg: "",
+    });
+    const tail = this.waitingMapTail.get(robotId);
+    if (tail && tail.signature === signature) {
+      tail.snapshot = snapshot;
+      tail.merged++;
+      return tail.pending;
+    }
     const previous =
       this.mapProjectionQueues.get(robotId) ?? Promise.resolve();
 
+    const entry = { signature, snapshot, pending: previous, merged: 0 };
     const pending = previous
       .catch(() => undefined)
       .then(async () => {
+        if (this.waitingMapTail.get(robotId) === entry) {
+          this.waitingMapTail.delete(robotId);
+        }
         const startedAt = Date.now();
-        await this.projectMapSnapshot(robotId, snapshot);
+        await this.projectMapSnapshot(robotId, entry.snapshot);
         const waitMs = startedAt - queuedAt;
         const writeMs = Date.now() - startedAt;
-        if (waitMs >= 1000 || writeMs >= 1000) {
+        if (entry.merged || waitMs >= 1000 || writeMs >= 1000) {
           this.logStatusDiagnostic(
-            robotId, `MapDelay waitMs=${waitMs} writeMs=${writeMs}`, "unknown",
+            robotId, `MapDelay waitMs=${waitMs} writeMs=${writeMs} merged=${entry.merged}`, "unknown",
           );
         }
       });
 
+    entry.pending = pending;
+    this.waitingMapTail.set(robotId, entry);
     this.mapProjectionQueues.set(robotId, pending);
 
     try {
@@ -793,6 +817,7 @@ export class StateProjector {
       snapshot.isCurrentMap,
       snapshot.isBuilt,
       snapshot.rooms,
+      snapshot.noGoZones,
     ]);
     if (signatures.get(snapshot.mapId) !== signature) {
       await this.writeFloorSnapshot(robotId, snapshot, floors);
