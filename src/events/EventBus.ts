@@ -37,7 +37,7 @@ export interface AdapterEvents {
   "robot:status": {
     robotId: string;
     status: string;
-    source: "clean" | "charge" | "station";
+    source: "clean" | "charge" | "station" | "workStation";
   };
   "robot:telemetry": {
     robotId: string;

@@ -564,3 +564,37 @@ for (const rotation of [0, 90, 180, 270]) {
     },
   );
 }
+
+for (const kind of ["outline", "blockLine"] as const) {
+  const cls = kind === "outline" ? "map-outline" : "map-block-line";
+  const fallback = kind === "outline" ? "#64748b" : "#ef4444";
+  function line(color?: string, width?: number) {
+    const points = [[{ x: 0, y: 0 }, { x: 100, y: 50 }]];
+    const svg = new SvgRenderer().render({
+      robotId: "test", mapId: "123", rooms: [],
+      robotPosition: null, dockPosition: null,
+      outlines: points, blockLines: points,
+    }, 90, {
+      [kind + "Color"]: color, [kind + "Width"]: width,
+    });
+    return svg.match(new RegExp('<path class="' + cls + '"[^>]*>'))?.[0] ?? "";
+  }
+
+  void test("Map lines default " + kind, () => {
+    assert.ok(line().includes('stroke="' + fallback + '"'));
+    assert.match(line(), /stroke-width="2"/);
+  });
+  void test("Map lines custom " + kind, () => {
+    const path = line("#123abc", 3.5);
+    assert.match(path, /stroke="#123abc"/);
+    assert.match(path, /stroke-width="3\.5"/);
+    assert.match(path, /pointer-events="none"/);
+  });
+  void test("Map lines limits " + kind, () => {
+    assert.ok(line("invalid", 100).includes('stroke="' + fallback + '"'));
+    assert.match(line("invalid", 100), /stroke-width="10"/);
+    assert.match(line("", NaN), /stroke-width="2"/);
+    assert.equal(line("", 0), "");
+    assert.equal(line("", -1), "");
+  });
+}

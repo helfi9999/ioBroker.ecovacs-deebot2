@@ -190,10 +190,13 @@ class EcovacsDeebot2 extends utils.Adapter {
       this.projector.start();
       await this.subscribeStatesAsync("devices.*.map.rotation");
       await this.subscribeStatesAsync("devices.*.map.multiFloor.selectedId");
+      await this.subscribeStatesAsync("devices.*.map.multiFloor.autoFollow");
       await this.subscribeStatesAsync("devices.*.map.floors.*.select");
       await this.subscribeStatesAsync("devices.*.map.floors.*.rooms.*.name");
       await this.subscribeStatesAsync("devices.*.rooms.*.name");
       await this.subscribeStatesAsync("devices.*.rooms.*.group");
+      await this.subscribeStatesAsync("devices.*.rooms.*.color");
+      await this.subscribeStatesAsync("devices.*.rooms.*.borderColor");
       await this.subscribeStatesAsync("devices.*.rooms.*.clean");
       await this.subscribeStatesAsync("devices.*.rooms.*.selected");
       await this.subscribeStatesAsync("devices.*.control.*");

@@ -616,13 +616,15 @@ export class VacBotTransport implements RobotTransport {
   private waterLevel = 1;
   private readonly detectedCapabilities = new Set<RobotSettingName>();
   private readonly statusListeners = new Set<
-    (status: string, source: "clean" | "charge" | "station") => void
+    (status: string, source: "clean" | "charge" | "station" | "workStation") => void
   >();
   private readonly telemetryListeners = new Set<
     (path: string, value: RobotTelemetryValue) => void
   >();
   private errorTelemetryInitialized = false;
   private lastErrorDescription = "";
+  private lastRuntimeErrorRequest?: number;
+  private statsMode?: { value: string; at: number };
 
   /**
    * Creates a robot transport with logging and timer services.
@@ -808,6 +810,14 @@ export class VacBotTransport implements RobotTransport {
       this.handleWorkState(value);
     });
     this.listen("CleanReport", (value) => {
+      // A detailed cleaning mode can still be useful when WorkState wins.
+      if (this.supportsWorkState() && typeof value === "string") {
+        const mode = value.trim();
+        if (["spot_area", "custom_area", "auto", "spot", "freeClean", "qcClean", "entrust"].includes(mode) &&
+            (!this.hasFreshWorkState() || this.lastWorkState?.status === "cleaning")) {
+          this.statsMode = { value: mode, at: Date.now() };
+        }
+      }
       if (this.hasFreshWorkState()) {
         this.logMapDiagnostic(
           "WorkState legacyCleanSuppressed",
@@ -886,9 +896,28 @@ export class VacBotTransport implements RobotTransport {
         }
       }
     });
-    this.listen("CurrentStats", (value) =>
-      this.emitTelemetryFields("statistics.current", value),
-    );
+    this.listen("CurrentStats", (value) => {
+      const stats = this.geometryRecord(value);
+      const mode = this.statsMode;
+      if (stats && this.supportsWorkState()) {
+        const missing = stats.cleanType == null ||
+          (typeof stats.cleanType === "string" && !stats.cleanType.trim());
+        const age = mode ? Date.now() - mode.at : Infinity;
+        const fallback = missing && mode && age >= 0 && age < 75_000 &&
+          this.hasFreshWorkState() && this.lastWorkState?.status === "cleaning";
+        this.logMapDiagnostic(
+          "StatsDiagnostic seconds=" +
+          (typeof stats.cleanedSeconds === "number" ? stats.cleanedSeconds : "unknown") +
+          " mode=" + (fallback ? "report" : missing ? "missing" : "native"),
+          undefined,
+        );
+        if (fallback && mode) {
+          this.emitTelemetryFields("statistics.current", { ...stats, cleanType: mode.value });
+          return;
+        }
+      }
+      this.emitTelemetryFields("statistics.current", value);
+    });
     this.listen("LastCleanLogs", (value) =>
       this.emitTelemetryFields("statistics.lastCleaning", value),
     );
@@ -1177,6 +1206,8 @@ export class VacBotTransport implements RobotTransport {
     }
     this.handlers.length = 0;
     this.lastWorkState = undefined;
+    this.statsMode = undefined;
+    this.lastRuntimeErrorRequest = undefined;
     this.v2RoomGeometry?.clear();
     this.v2OutlineGeometry?.clear();
     this.clearMapRetries();
@@ -1254,7 +1285,7 @@ export class VacBotTransport implements RobotTransport {
    * @param listener - Callback receiving updates.
    */
   onStatusUpdate(
-    listener: (status: string, source: "clean" | "charge" | "station") => void,
+    listener: (status: string, source: "clean" | "charge" | "station" | "workStation") => void,
   ): () => void {
     this.statusListeners.add(listener);
     return () => this.statusListeners.delete(listener);
@@ -1276,7 +1307,7 @@ export class VacBotTransport implements RobotTransport {
    * Requests current robot telemetry.
    */
   requestTelemetry(): void {
-    if (!this.errorTelemetryInitialized) {
+    if (!this.errorTelemetryInitialized && !this.supportsWorkState()) {
       this.errorTelemetryInitialized = true;
       this.handleErrorTelemetry(0);
     }
@@ -1329,6 +1360,9 @@ export class VacBotTransport implements RobotTransport {
         "GetTrueDetect",
         "GetOta",
       ]) {
+        if (command === "GetError" && this.supportsWorkState()) {
+          this.lastRuntimeErrorRequest = Date.now();
+        }
         this.vacbot.run(command);
       }
     }
@@ -1508,8 +1542,12 @@ export class VacBotTransport implements RobotTransport {
   }
 
   private handleErrorTelemetry(value: unknown): void {
+    if (typeof value !== "number" &&
+        !(typeof value === "string" && /^-?\d+$/.test(value.trim()))) {
+      return;
+    }
     const code = Number(value);
-    if (!Number.isFinite(code)) {
+    if (!Number.isSafeInteger(code)) {
       return;
     }
     const waterMessages: Record<number, string> = {
@@ -1522,7 +1560,21 @@ export class VacBotTransport implements RobotTransport {
       318: "Schmutzwassertank voll",
       319: "Reinigungsmittel wird knapp",
     };
+    this.errorTelemetryInitialized = true;
     const normalizedCode = code === 100 ? 0 : code;
+    if (!normalizedCode) {
+      this.lastErrorDescription = "";
+    }
+
+    if (this.supportsWorkState() && this.mapDiagnosticsEnabled) {
+      this.logMapDiagnostic(
+        "ErrorDiagnostic code=" + code +
+          " normalized=" + normalizedCode +
+          " water=" + (waterMessages[normalizedCode] !== undefined),
+        undefined,
+      );
+    }
+
     this.emitTelemetry("extended.errorCode", normalizedCode);
     this.emitTelemetry(
       "extended.errorMessage",
@@ -1844,6 +1896,9 @@ export class VacBotTransport implements RobotTransport {
     const stationChanged =
       !this.hasFreshStationWorkState() || previousStation !== stationStatus;
 
+    if (status !== "cleaning" && status !== "paused") {
+      this.statsMode = undefined;
+    }
     this.lastWorkState = {
       status,
       stationStatus,
@@ -1904,7 +1959,14 @@ export class VacBotTransport implements RobotTransport {
       stationStatus === "drying" ||
       stationStatus === "emptying"
     ) {
-      this.emitStatus(stationStatus, "station");
+      const confirmedStation =
+        (status === "idle" || status === "charging") &&
+        (stationStatus === "washing" || stationStatus === "drying");
+
+      this.emitStatus(
+        stationStatus,
+        confirmedStation ? "workStation" : "station",
+      );
     } else if (
       stationStatus === "idle" &&
       ["washing", "drying", "emptying"].includes(previousStation ?? "")
@@ -1915,7 +1977,7 @@ export class VacBotTransport implements RobotTransport {
 
   private emitStatus(
     value: unknown,
-    source: "clean" | "charge" | "station",
+    source: "clean" | "charge" | "station" | "workStation",
   ): void {
     const status =
       source === "station" ? this.stationStatus(value) : this.statusText(value);
@@ -1985,8 +2047,10 @@ export class VacBotTransport implements RobotTransport {
   }
 
   private schedulePositionPollingStop(): void {
-    if (this.positionPollingStopTimer) {
-      this.timers.clearTimeout(this.positionPollingStopTimer);
+    // Repeated idle echoes must not keep both intervals alive forever.
+    if (this.positionPollingStopTimer !== undefined ||
+        this.positionPollingTimer === undefined) {
+      return;
     }
     this.positionPollingStopTimer = this.timers.setTimeout(
       () => this.stopPositionPolling(),
@@ -2019,6 +2083,13 @@ export class VacBotTransport implements RobotTransport {
 
   private requestRuntimeStates(): void {
     this.requestWorkState();
+    const now = Date.now();
+    if (this.supportsWorkState() &&
+        (this.lastRuntimeErrorRequest === undefined ||
+         now - this.lastRuntimeErrorRequest >= 60_000)) {
+      this.lastRuntimeErrorRequest = now;
+      this.safeRun("GetError");
+    }
     // Some models do not push the final transition. Status polling is kept
     // deliberately slow to avoid cloud rate limits and event floods.
     for (const command of [

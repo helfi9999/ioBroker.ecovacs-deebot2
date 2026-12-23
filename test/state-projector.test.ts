@@ -1916,17 +1916,22 @@ void test("Status diagnostics remain disabled by default", () => {
 });
 
 
-for (const [model, stationFlow, dryingFlow] of [
-  ["02qwum", false, false],
-  ["ilt3k8", false, false],
-  ["02qwum", true, false],
-  ["9eamof", true, false],
-  ["ilt3k8", true, true],
-  ["ilt3k8", true, false],
+for (const [model, stationFlow, dryingFlow, stalePosition] of [
+  ["02qwum", false, false, false],
+  ["ilt3k8", false, false, false],
+  ["02qwum", true, false, false],
+  ["9eamof", true, false, false],
+  ["ilt3k8", true, true, false],
+  ["ilt3k8", true, false, false],
+  ["02qwum", true, true, true],
+  ["9eamof", true, true, true],
+  ["ilt3k8", true, true, true],
 ] as const) {
   const midCycleFlow = model === "ilt3k8" && stationFlow && !dryingFlow;
   void test(
-    midCycleFlow
+    stalePosition
+      ? `WorkState stale position completion: ${model}`
+      : midCycleFlow
       ? `WorkState X9 intermediate station cycle: ${model}`
       : dryingFlow
       ? `WorkState X9 drying lifecycle: ${model}`
@@ -2322,8 +2327,10 @@ for (const [model, stationFlow, dryingFlow] of [
       );
       assert.equal(internal.trailFinishTimers.size, 0);
 
-      // Simulate arrival at the charging station.
-      await position(0, 0);
+      // Simulate a delayed position update at the dock.
+      if (!stalePosition) {
+        await position(0, 0);
+      }
 
       if (stationFlow) {
         await protocol.handleMessagePayload("onWorkState", {
@@ -2351,6 +2358,38 @@ for (const [model, stationFlow, dryingFlow] of [
 
           await station("drying");
           assert.equal(reports.at(-1), "drying");
+
+          if (stalePosition) {
+            assert.equal(
+              internal.cleaningActive.has("robot"),
+              false,
+              "Final drying must finish the cleaning session",
+            );
+
+            assert.equal(internal.trailFinishTimers.size, 0);
+
+            const completedTrail = [
+              ...(internal.trails.get("robot") ?? []),
+            ];
+
+            assert.ok(completedTrail.length >= 10);
+
+            await position(250, 180);
+
+            assert.deepEqual(
+              internal.trails.get("robot"),
+              completedTrail,
+              "Completed trail must not grow",
+            );
+
+            // The position finally catches up.
+            await position(0, 0);
+
+            assert.deepEqual(
+              internal.trails.get("robot"),
+              completedTrail,
+            );
+          }
 
           const base = "devices.TestRobot.info.extended.";
           assert.equal(writes.get(base + "airDryingActive"), true);
@@ -2452,3 +2491,1666 @@ for (const [model, stationFlow, dryingFlow] of [
     },
   );
 }
+
+
+for (const model of ["02qwum", "9eamof", "ilt3k8"]) {
+  for (const activity of ["washing", "drying"]) {
+    void test(
+      `WorkState bypasses stale dock position: ${model}/${activity}`,
+      async (testContext) => {
+        const bot = Object.assign(new EventEmitter(), {
+          deviceClass: model,
+          is950type: () => true,
+          run: () => {},
+          mapDataObjectQueue: [],
+        });
+
+        const transport = new VacBotTransport(
+          bot,
+          undefined,
+          testTimerService,
+        );
+
+        testContext.after(async () => {
+          await transport.disconnect();
+        });
+
+        const adapter = {
+          namespace: "ecovacs-deebot2.0",
+          config: {},
+          log: {
+            info: () => {},
+            warn: () => {},
+            debug: () => {},
+          },
+          getStateAsync: async (id: string) =>
+            id.endsWith(".cleaningMode") ? { val: 0 } : null,
+          getObjectAsync: async () => ({
+            native: { deviceClass: model },
+          }),
+          extendObjectAsync: async () => {},
+          setStateAsync: async () => {},
+          setTimeout: () => 1,
+          clearTimeout: () => {},
+        };
+
+        const projector = new StateProjector(
+          adapter as never,
+          new EventBus(),
+        );
+
+        const internal = projector as unknown as {
+          robotObjectIds: Map<string, string>;
+          cleaningActive: Set<string>;
+          cleaningStartedAt: Map<string, number>;
+          returningActive: Set<string>;
+          runtimeStatuses: Map<string, Record<string, string>>;
+          latestSnapshots: Map<string, unknown>;
+          isRobotAtDock(id: string): boolean;
+          announceDockRoomTraversal(id: string): Promise<void>;
+          updateRobotStatus(
+            id: string,
+            status: string,
+          ): Promise<void>;
+          handleRobotStatus(
+            id: string,
+            status: string,
+            source: string,
+          ): Promise<void>;
+        };
+
+        const id = "robot";
+        const reports: string[] = [];
+        const sources: string[] = [];
+
+        internal.robotObjectIds.set(id, "TestRobot");
+        internal.cleaningActive.add(id);
+        internal.cleaningStartedAt.set(
+          id,
+          Date.now() - 180_000,
+        );
+        internal.returningActive.add(id);
+        internal.runtimeStatuses.set(id, {
+          clean: "returning",
+        });
+
+        internal.latestSnapshots.set(id, {
+          robotPosition: { x: 500, y: 500 },
+          dockPosition: { x: 0, y: 0 },
+          rooms: [],
+        });
+
+        internal.isRobotAtDock = () => false;
+        internal.announceDockRoomTraversal = async () => {};
+        internal.updateRobotStatus = async (_id, status) => {
+          reports.push(status);
+        };
+
+        // Legacy station reports must remain protected.
+        await internal.handleRobotStatus(
+          id,
+          activity,
+          "station",
+        );
+
+        assert.equal(reports.length, 0);
+
+        let pending = Promise.resolve();
+
+        transport.onStatusUpdate((status, source) => {
+          sources.push(source);
+          pending = pending.then(() =>
+            internal.handleRobotStatus(id, status, source),
+          );
+        });
+
+        // Simulate an explicit native station report
+        // while the map still contains an old position.
+        bot.emit("WorkState", {
+          status: "idle",
+          stationStatus: activity,
+        });
+
+        await pending;
+
+        assert.ok(sources.includes("workStation"));
+        assert.equal(reports.at(-1), activity);
+
+        const runtime = internal.runtimeStatuses.get(id);
+
+        assert.equal(runtime?.station, activity);
+        assert.equal(
+          Object.prototype.hasOwnProperty.call(
+            runtime,
+            "workStation",
+          ),
+          false,
+        );
+      },
+    );
+  }
+}
+
+for (const model of ["02qwum", "9eamof", "ilt3k8"]) {
+  for (const activity of ["drying"]) {
+    void test(
+      `WorkState intermediate drying protection: ${model}`,
+      async (testContext) => {
+        const bot = Object.assign(new EventEmitter(), {
+          deviceClass: model,
+          is950type: () => true,
+          run: () => {},
+          mapDataObjectQueue: [],
+        });
+
+        const transport = new VacBotTransport(
+          bot,
+          undefined,
+          testTimerService,
+        );
+
+        testContext.after(async () => {
+          await transport.disconnect();
+        });
+
+        const adapter = {
+          namespace: "ecovacs-deebot2.0",
+          config: {},
+          log: {
+            info: () => {},
+            warn: () => {},
+            debug: () => {},
+          },
+          getStateAsync: async (id: string) =>
+            id.endsWith(".cleaningMode") ? { val: 0 } : null,
+          getObjectAsync: async () => ({
+            native: { deviceClass: model },
+          }),
+          extendObjectAsync: async () => {},
+          setStateAsync: async () => {},
+          setTimeout: () => 1,
+          clearTimeout: () => {},
+        };
+
+        const projector = new StateProjector(
+          adapter as never,
+          new EventBus(),
+        );
+
+        const internal = projector as unknown as {
+          robotObjectIds: Map<string, string>;
+          cleaningActive: Set<string>;
+          cleaningStartedAt: Map<string, number>;
+          returningActive: Set<string>;
+          runtimeStatuses: Map<string, Record<string, string>>;
+          latestSnapshots: Map<string, unknown>;
+          isRobotAtDock(id: string): boolean;
+          announceDockRoomTraversal(id: string): Promise<void>;
+          updateRobotStatus(
+            id: string,
+            status: string,
+          ): Promise<void>;
+          handleRobotStatus(
+            id: string,
+            status: string,
+            source: string,
+          ): Promise<void>;
+        };
+
+        const id = "robot";
+        const reports: string[] = [];
+        const sources: string[] = [];
+
+        internal.robotObjectIds.set(id, "TestRobot");
+        internal.cleaningActive.add(id);
+        internal.cleaningStartedAt.set(
+          id,
+          Date.now() - 180_000,
+        );
+        internal.runtimeStatuses.set(id, {
+          clean: "cleaning",
+        });
+
+        internal.latestSnapshots.set(id, {
+          robotPosition: { x: 500, y: 500 },
+          dockPosition: { x: 0, y: 0 },
+          rooms: [],
+        });
+
+        internal.isRobotAtDock = () => false;
+        internal.announceDockRoomTraversal = async () => {};
+        internal.updateRobotStatus = async (_id, status) => {
+          reports.push(status);
+        };
+
+        // Legacy station reports must remain protected.
+        await internal.handleRobotStatus(
+          id,
+          activity,
+          "station",
+        );
+
+        assert.equal(reports.length, 0);
+
+        let pending = Promise.resolve();
+
+        transport.onStatusUpdate((status, source) => {
+          sources.push(source);
+          pending = pending.then(() =>
+            internal.handleRobotStatus(id, status, source),
+          );
+        });
+
+        // A station cycle without a preceding return
+        // must not terminate the active cleaning session.
+        bot.emit("WorkState", {
+          status: "idle",
+          stationStatus: "washing",
+        });
+        await pending;
+
+        assert.equal(reports.at(-1), "washing");
+        assert.ok(internal.cleaningActive.has(id));
+        bot.emit("WorkState", {
+          status: "idle",
+          stationStatus: activity,
+        });
+
+        await pending;
+
+        assert.ok(sources.includes("workStation"));
+        assert.equal(reports.at(-1), activity);
+
+        const runtime = internal.runtimeStatuses.get(id);
+
+        assert.equal(runtime?.station, activity);
+
+        assert.equal(
+          internal.cleaningActive.has(id),
+          true,
+          "Intermediate drying must preserve cleaning",
+        );
+
+        assert.equal(
+          internal.returningActive.has(id),
+          false,
+        );
+        assert.equal(
+          Object.prototype.hasOwnProperty.call(
+            runtime,
+            "workStation",
+          ),
+          false,
+        );
+      },
+    );
+  }
+}
+
+
+for (const model of ["02qwum", "9eamof", "ilt3k8"]) {
+  void test(
+    `WorkState water error lifecycle: ${model}`,
+    async (testContext) => {
+      const bot = Object.assign(new EventEmitter(), {
+        deviceClass: model,
+        is950type: () => true,
+        hasMoppingSystem: () => true,
+        run: () => {},
+        mapDataObjectQueue: [],
+      });
+
+      const transport = new VacBotTransport(
+        bot,
+        undefined,
+        testTimerService,
+      );
+
+      testContext.after(async () => {
+        await transport.disconnect();
+      });
+
+      const values = new Map<string, unknown>();
+
+      transport.onTelemetryUpdate((path, value) => {
+        values.set(path, value);
+      });
+
+      const cases = [
+        [301, "Frischwassertank leer", true, false],
+        [302, "Abwassertank voll", false, true],
+        [303, "Frischwassertank fehlt", false, false],
+        [304, "Abwassertank fehlt", false, false],
+        [305, "Schmutzwassertank voll", false, true],
+        [317, "Störung beim Nachfüllen des Frischwassertanks", false, false],
+        [318, "Schmutzwassertank voll", false, true],
+        [319, "Reinigungsmittel wird knapp", false, false],
+      ] as const;
+
+      for (const [code, message, fresh, waste] of cases) {
+        values.clear();
+
+        bot.emit("Error", message);
+        bot.emit("ErrorCode", String(code));
+
+        assert.equal(
+          values.get("extended.errorCode"),
+          code,
+        );
+
+        assert.equal(
+          values.get("extended.waterStatus"),
+          message,
+        );
+
+        assert.equal(
+          values.get("extended.errorMessage"),
+          message,
+        );
+
+        assert.equal(
+          values.get("consumables.freshWaterEmpty"),
+          fresh,
+        );
+
+        assert.equal(
+          values.get("consumables.wasteWaterFull"),
+          waste,
+        );
+
+        bot.emit("Error", "");
+        bot.emit("ErrorCode", "0");
+
+        assert.equal(values.get("extended.errorCode"), 0);
+        assert.equal(values.get("extended.errorMessage"), "");
+        assert.equal(values.get("extended.waterStatus"), "ok");
+
+        assert.equal(
+          values.get("consumables.freshWaterEmpty"),
+          false,
+        );
+
+        assert.equal(
+          values.get("consumables.wasteWaterFull"),
+          false,
+        );
+      }
+
+      bot.emit("Error", "FreshWaterBox empty");
+      bot.emit("ErrorCode", "301");
+
+      assert.equal(
+        values.get("consumables.freshWaterEmpty"),
+        true,
+      );
+
+      bot.emit("ErrorCode", "100");
+
+      assert.equal(values.get("extended.errorCode"), 0);
+      assert.equal(values.get("extended.errorMessage"), "");
+      assert.equal(values.get("extended.waterStatus"), "ok");
+
+      assert.equal(
+        values.get("consumables.freshWaterEmpty"),
+        false,
+      );
+    },
+  );
+}
+
+
+function createTrailAppearanceFixture() {
+  const states = new Map<string, {
+    val: unknown;
+    ack: boolean;
+  }>();
+
+  const objects = new Map<string, unknown>();
+
+  const adapter = {
+    namespace: "ecovacs-deebot2.0",
+    config: {},
+    extendObjectAsync: async (
+      id: string,
+      object: unknown,
+    ) => {
+      objects.set(id, object);
+    },
+    getStateAsync: async (id: string) =>
+      states.get(id) ?? null,
+    setStateAsync: async (
+      id: string,
+      val: unknown,
+      ack: boolean,
+    ) => {
+      states.set(id, { val, ack });
+    },
+  };
+
+  function createProjector() {
+    return new StateProjector(
+      adapter as never,
+      new EventBus(),
+    ) as unknown as {
+      appearances: Map<string, {
+        trailColor: string;
+        trailWidth: number;
+        trailOpacity: number;
+        trailVisible: boolean;
+      }>;
+      createAppearanceObjects(
+        robot: unknown,
+        objectId: string,
+      ): Promise<void>;
+      handleAppearanceChange(
+        robotId: string,
+        objectId: string,
+        property: string,
+        value: unknown,
+      ): Promise<void>;
+    };
+  }
+
+  return { states, objects, createProjector };
+}
+
+void test("Trail settings create default datapoints", async () => {
+  const { states, objects, createProjector } =
+    createTrailAppearanceFixture();
+
+  const projector = createProjector();
+
+  await projector.createAppearanceObjects(
+    { id: "robot", raw: {} },
+    "Robot",
+  );
+
+  const base = "devices.Robot.appearance.";
+
+  for (const [key, value] of [
+    ["trailColor", "#ff3b30"],
+    ["trailWidth", 1.5],
+    ["trailOpacity", 65],
+    ["trailVisible", true],
+  ] as const) {
+    assert.ok(objects.has(base + key));
+    assert.deepEqual(states.get(base + key), {
+      val: value,
+      ack: true,
+    });
+  }
+});
+
+void test("Trail settings survive adapter restart", async () => {
+  const { createProjector } = createTrailAppearanceFixture();
+
+  const first = createProjector();
+  const robot = { id: "robot", raw: {} };
+
+  await first.createAppearanceObjects(robot, "Robot");
+
+  for (const [key, value] of [
+    ["trailColor", "#0088ff"],
+    ["trailWidth", 3.5],
+    ["trailOpacity", 90],
+    ["trailVisible", false],
+  ] as const) {
+    await first.handleAppearanceChange(
+      "robot", "Robot", key, value,
+    );
+  }
+
+  const restarted = createProjector();
+
+  await restarted.createAppearanceObjects(robot, "Robot");
+
+  const settings = restarted.appearances.get("robot");
+
+  assert.equal(settings?.trailColor, "#0088ff");
+  assert.equal(settings?.trailWidth, 3.5);
+  assert.equal(settings?.trailOpacity, 90);
+  assert.equal(settings?.trailVisible, false);
+});
+
+void test("Trail settings isolate multiple robots", async () => {
+  const { createProjector } = createTrailAppearanceFixture();
+
+  const projector = createProjector();
+
+  await projector.createAppearanceObjects(
+    { id: "first", raw: {} }, "First",
+  );
+
+  await projector.createAppearanceObjects(
+    { id: "second", raw: {} }, "Second",
+  );
+
+  await projector.handleAppearanceChange(
+    "first", "First", "trailColor", "#00ff00",
+  );
+
+  await projector.handleAppearanceChange(
+    "first", "First", "trailVisible", false,
+  );
+
+  const first = projector.appearances.get("first");
+  const second = projector.appearances.get("second");
+
+  assert.equal(first?.trailColor, "#00ff00");
+  assert.equal(first?.trailVisible, false);
+  assert.equal(second?.trailColor, "#ff3b30");
+  assert.equal(second?.trailVisible, true);
+});
+
+void test("Trail settings validate invalid inputs", async () => {
+  const { states, createProjector } =
+    createTrailAppearanceFixture();
+
+  const projector = createProjector();
+
+  await projector.createAppearanceObjects(
+    { id: "robot", raw: {} }, "Robot",
+  );
+
+  for (const [key, input, expected] of [
+    ["trailColor", "invalid", "#ff3b30"],
+    ["trailWidth", -20, 0.5],
+    ["trailWidth", 500, 10],
+    ["trailOpacity", 200, 100],
+    ["trailOpacity", -10, 0],
+    ["trailWidth", NaN, 1.5],
+    ["trailOpacity", Infinity, 65],
+    ["trailVisible", "invalid", true],
+  ] as const) {
+    await projector.handleAppearanceChange(
+      "robot", "Robot", key, input,
+    );
+
+    assert.deepEqual(
+      states.get("devices.Robot.appearance." + key),
+      { val: expected, ack: true },
+    );
+  }
+});
+
+void test("Trail settings preserve existing robot appearance", async () => {
+  const { states, createProjector } =
+    createTrailAppearanceFixture();
+
+  const projector = createProjector();
+
+  await projector.createAppearanceObjects(
+    { id: "robot", raw: {} }, "Robot",
+  );
+
+  await projector.handleAppearanceChange(
+    "robot", "Robot", "robotSize", 3.2,
+  );
+
+  await projector.handleAppearanceChange(
+    "robot", "Robot", "robotImageURL",
+    "https://example.com/robot.png",
+  );
+
+  await projector.handleAppearanceChange(
+    "robot", "Robot", "trailColor", "#ffffff",
+  );
+
+  const base = "devices.Robot.appearance.";
+
+  assert.equal(states.get(base + "robotSize")?.val, 3.2);
+
+  assert.equal(
+    states.get(base + "robotImageURL")?.val,
+    "https://example.com/robot.png",
+  );
+
+  assert.equal(states.get(base + "trailColor")?.val, "#ffffff");
+});
+
+
+function createRoomColorFixture() {
+  const states = new Map<string, {
+    val: unknown;
+    ack: boolean;
+  }>();
+
+  const renders: string[] = [];
+
+  const adapter = {
+    namespace: "ecovacs-deebot2.0",
+    config: {},
+    log: {
+      warn: () => {},
+      info: () => {},
+      debug: () => {},
+    },
+    getStateAsync: async (id: string) =>
+      states.get(id) ?? null,
+    setStateAsync: async (
+      id: string,
+      val: unknown,
+      ack: boolean,
+    ) => {
+      states.set(id, { val, ack });
+    },
+    getObjectAsync: async () => null,
+    extendObjectAsync: async () => {},
+  };
+
+  function createProjector() {
+    const internal = new StateProjector(
+      adapter as never,
+      new EventBus(),
+    ) as unknown as {
+      robotObjectIds: Map<string, string>;
+      latestSnapshots: Map<string, unknown>;
+      floorSnapshots: Map<string, Map<string, unknown>>;
+      selectedFloorIds: Map<string, string>;
+      roomColorWrites: Map<string, Promise<void>>;
+      handleRoomColorChange(
+        robotId: string,
+        objectId: string,
+        mapId: string,
+        roomId: string,
+        property: "color" | "borderColor",
+        value: unknown,
+      ): Promise<void>;
+      readFloorRoomColors(
+        base: string,
+      ): Promise<Map<string, {
+        color: string;
+        borderColor: string;
+      }>>;
+      writeSnapshot(
+        robotId: string,
+        snapshot: { mapId: string },
+        trackAsLatest?: boolean,
+      ): Promise<void>;
+    };
+
+    internal.robotObjectIds.set("robot", "Robot");
+
+    const first = {
+      mapId: "1001",
+      isCurrentMap: true,
+      rooms: [{ id: "5" }, { id: "6" }],
+    };
+
+    const second = {
+      mapId: "1002",
+      isCurrentMap: false,
+      rooms: [{ id: "5" }, { id: "6" }],
+    };
+
+    internal.latestSnapshots.set("robot", first);
+
+    internal.floorSnapshots.set(
+      "robot",
+      new Map([
+        ["1001", first],
+        ["1002", second],
+      ]),
+    );
+
+    internal.writeSnapshot = async (_id, snapshot) => {
+      renders.push(snapshot.mapId);
+    };
+
+    return internal;
+  }
+
+  return { states, renders, createProjector };
+}
+
+void test("Room colors store individual fill and border", async () => {
+  const { states, createProjector } = createRoomColorFixture();
+  const p = createProjector();
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "color", "#123456",
+  );
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "borderColor", "#abcdef",
+  );
+
+  const colors = await p.readFloorRoomColors(
+    "devices.Robot.map.floors.1001",
+  );
+
+  assert.deepEqual(colors.get("5"), {
+    color: "#123456",
+    borderColor: "#abcdef",
+  });
+
+  assert.deepEqual(states.get("devices.Robot.rooms.5.color"), {
+    val: "#123456",
+    ack: true,
+  });
+});
+
+void test("Room colors isolate identical IDs across floors", async () => {
+  const { createProjector } = createRoomColorFixture();
+  const p = createProjector();
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "color", "#00ff00",
+  );
+
+  p.selectedFloorIds.set("robot", "1002");
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1002", "5", "color", "#0000ff",
+  );
+
+  const first = await p.readFloorRoomColors(
+    "devices.Robot.map.floors.1001",
+  );
+
+  const second = await p.readFloorRoomColors(
+    "devices.Robot.map.floors.1002",
+  );
+
+  assert.equal(first.get("5")?.color, "#00ff00");
+  assert.equal(second.get("5")?.color, "#0000ff");
+});
+
+void test("Room colors survive adapter restart", async () => {
+  const { createProjector } = createRoomColorFixture();
+
+  const first = createProjector();
+
+  await first.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "color", "#aabbcc",
+  );
+
+  const restarted = createProjector();
+
+  const colors = await restarted.readFloorRoomColors(
+    "devices.Robot.map.floors.1001",
+  );
+
+  assert.equal(colors.get("5")?.color, "#aabbcc");
+});
+
+void test("Room colors reject invalid input", async () => {
+  const { states, createProjector } = createRoomColorFixture();
+  const p = createProjector();
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "color", "#112233",
+  );
+
+  for (const invalid of ["red", "#xxx", "#123", 123, null]) {
+    await p.handleRoomColorChange(
+      "robot", "Robot", "1001", "5", "color", invalid,
+    );
+
+    assert.deepEqual(states.get("devices.Robot.rooms.5.color"), {
+      val: "#112233",
+      ack: true,
+    });
+  }
+});
+
+void test("Room colors reset independently", async () => {
+  const { createProjector } = createRoomColorFixture();
+  const p = createProjector();
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "color", "#112233",
+  );
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "borderColor", "#445566",
+  );
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "color", "",
+  );
+
+  const base = "devices.Robot.map.floors.1001";
+  const partial = await p.readFloorRoomColors(base);
+
+  assert.equal(partial.get("5")?.color, "");
+  assert.equal(partial.get("5")?.borderColor, "#445566");
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "borderColor", "",
+  );
+
+  const reset = await p.readFloorRoomColors(base);
+  assert.equal(reset.has("5"), false);
+});
+
+void test("Room colors preserve concurrent writes", async () => {
+  const { createProjector } = createRoomColorFixture();
+  const p = createProjector();
+
+  await Promise.all([
+    p.handleRoomColorChange(
+      "robot", "Robot", "1001", "5", "color", "#111111",
+    ),
+    p.handleRoomColorChange(
+      "robot", "Robot", "1001", "5", "borderColor", "#222222",
+    ),
+    p.handleRoomColorChange(
+      "robot", "Robot", "1001", "6", "color", "#333333",
+    ),
+  ]);
+
+  const colors = await p.readFloorRoomColors(
+    "devices.Robot.map.floors.1001",
+  );
+
+  assert.equal(colors.get("5")?.color, "#111111");
+  assert.equal(colors.get("5")?.borderColor, "#222222");
+  assert.equal(colors.get("6")?.color, "#333333");
+  assert.equal(p.roomColorWrites.size, 0);
+});
+
+void test("Room colors ignore corrupted stored JSON", async () => {
+  const { states, createProjector } = createRoomColorFixture();
+  const p = createProjector();
+
+  states.set("devices.Robot.map.floors.1001.roomColors", {
+    val: "{invalid-json",
+    ack: true,
+  });
+
+  const colors = await p.readFloorRoomColors(
+    "devices.Robot.map.floors.1001",
+  );
+
+  assert.equal(colors.size, 0);
+});
+
+void test("Room colors refresh only displayed floor", async () => {
+  const { renders, createProjector } = createRoomColorFixture();
+  const p = createProjector();
+
+  p.selectedFloorIds.set("robot", "1002");
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1001", "5", "color", "#111111",
+  );
+
+  assert.equal(renders.length, 0);
+
+  await p.handleRoomColorChange(
+    "robot", "Robot", "1002", "5", "color", "#222222",
+  );
+
+  assert.deepEqual(renders, ["1002"]);
+});
+
+
+function createColorRenderTest() {
+  const states = new Map<string, {
+    val: unknown;
+    ack: boolean;
+  }>();
+
+  const adapter = {
+    namespace: "ecovacs-deebot2.0",
+    config: {},
+    log: { warn: () => {}, debug: () => {}, info: () => {} },
+    getStateAsync: async (id: string) => states.get(id) ?? null,
+    getObjectAsync: async () => null,
+    getForeignObjectsAsync: async () => ({}),
+    extendObjectAsync: async () => {},
+    setStateAsync: async (
+      id: string, val: unknown, ack: boolean,
+    ) => {
+      states.set(id, { val, ack });
+    },
+  };
+
+  const p = new StateProjector(
+    adapter as never, new EventBus(),
+  ) as unknown as {
+    robotObjectIds: Map<string, string>;
+    latestSnapshots: Map<string, unknown>;
+    floorSnapshots: Map<string, Map<string, unknown>>;
+    trails: Map<string, { x: number; y: number }[]>;
+    updateMapStatus(): Promise<void>;
+    handleRoomColorChange(
+      robotId: string, objectId: string, mapId: string,
+      roomId: string, key: string, value: string,
+    ): Promise<void>;
+    selectDisplayedFloor(
+      robotId: string, objectId: string, mapId: string,
+    ): Promise<void>;
+  };
+
+  p.robotObjectIds.set("robot", "Robot");
+  p.updateMapStatus = async () => {};
+
+  const floor = (mapId: string) => ({
+    robotId: "robot",
+    mapId,
+    isCurrentMap: mapId === "1001",
+    revision: 1,
+    rooms: [{
+      id: "5",
+      ecovacsName: "Kitchen",
+      displayName: "Kitchen",
+      polygon: [
+        { x: 0, y: 0 }, { x: 300, y: 0 },
+        { x: 300, y: 200 }, { x: 0, y: 200 },
+      ],
+      center: { x: 150, y: 100 },
+      groupId: null,
+    }],
+    robotPosition: { x: 100, y: 100 },
+    dockPosition: { x: 0, y: 0 },
+    svg: "",
+    updatedAt: new Date().toISOString(),
+  });
+
+  const first = floor("1001");
+
+  p.latestSnapshots.set("robot", first);
+  p.floorSnapshots.set("robot", new Map([
+    ["1001", first],
+    ["1002", floor("1002")],
+  ]));
+
+  const read = (key: string) =>
+    String(states.get("devices.Robot.map." + key)?.val ?? "");
+
+  const change = (key: string, value: string, mapId = "1001") =>
+    p.handleRoomColorChange(
+      "robot", "Robot", mapId, "5", key, value,
+    );
+
+  const select = (mapId: string) =>
+    p.selectDisplayedFloor("robot", "Robot", mapId);
+
+  return { p, states, read, change, select };
+}
+
+void test("Room rendering custom fill", async () => {
+  const { change, read } = createColorRenderTest();
+
+  await change("color", "#123456");
+
+  for (const key of ["svg", "html", "floors.1001.svg", "floors.1001.html"]) {
+    assert.match(read(key), /fill="#123456"/);
+    assert.match(read(key), /Kitchen/);
+  }
+});
+
+void test("Room rendering custom border", async () => {
+  const { change, read } = createColorRenderTest();
+
+  await change("borderColor", "#abcdef");
+
+  for (const key of ["svg", "html", "floors.1001.svg", "floors.1001.html"]) {
+    assert.match(read(key), /stroke="#abcdef"/);
+  }
+});
+
+void test("Room rendering immediate refresh", async () => {
+  const { change, read } = createColorRenderTest();
+
+  await change("color", "#112233");
+  assert.match(read("svg"), /fill="#112233"/);
+
+  await change("color", "#445566");
+  assert.match(read("svg"), /fill="#445566"/);
+  assert.match(read("html"), /fill="#445566"/);
+  assert.ok(!read("svg").includes('fill="#112233"'));
+});
+
+void test("Room rendering automatic color reset", async () => {
+  const { change, read } = createColorRenderTest();
+
+  await change("color", "#112233");
+  await change("borderColor", "#abcdef");
+  await change("color", "");
+  await change("borderColor", "");
+
+  assert.match(read("svg"), /fill="#3f5944"/);
+  assert.match(read("svg"), /stroke="#35b44a"/);
+
+  const rooms = JSON.parse(read("rooms"));
+  assert.equal("color" in rooms[0], false);
+  assert.equal("borderColor" in rooms[0], false);
+});
+
+void test("Room rendering floor switch", async () => {
+  const { change, read, select, states } = createColorRenderTest();
+
+  await change("color", "#00ff00");
+  await select("1002");
+  await change("color", "#0000ff", "1002");
+
+  assert.match(read("svg"), /fill="#0000ff"/);
+
+  await select("1001");
+
+  assert.match(read("svg"), /fill="#00ff00"/);
+  assert.match(read("html"), /fill="#00ff00"/);
+  assert.equal(
+    states.get("devices.Robot.rooms.5.color")?.val,
+    "#00ff00",
+  );
+
+  await select("1002");
+
+  assert.match(read("svg"), /fill="#0000ff"/);
+  assert.match(read("floors.1001.svg"), /fill="#00ff00"/);
+  assert.match(read("floors.1002.svg"), /fill="#0000ff"/);
+});
+
+void test("Room rendering preserves cleaning trail", async () => {
+  const { p, change, read } = createColorRenderTest();
+
+  const points = [
+    { x: 10, y: 20 },
+    { x: 50, y: 80 },
+    { x: 100, y: 100 },
+  ];
+
+  p.trails.set("robot", points);
+
+  await change("color", "#123456");
+  await change("borderColor", "#abcdef");
+
+  assert.match(read("svg"), /class="cleaning-trail"/);
+  assert.match(read("html"), /class="cleaning-trail"/);
+  assert.deepEqual(JSON.parse(read("trail")), points);
+  assert.equal(p.trails.get("robot")?.length, 3);
+  assert.match(read("svg"), /fill="#123456"/);
+  assert.match(read("svg"), /stroke="#abcdef"/);
+});
+
+
+function createRoomAppearanceTest() {
+  const fixture = createColorRenderTest();
+
+  const internal = fixture.p as unknown as {
+    handleAppearanceChange(
+      robotId: string,
+      objectId: string,
+      property: string,
+      value: unknown,
+    ): Promise<void>;
+  };
+
+  const appearance = (property: string, value: unknown) =>
+    internal.handleAppearanceChange(
+      "robot", "Robot", property, value,
+    );
+
+  const roomPath = (key = "svg") =>
+    fixture.read(key).match(
+      /<path data-room-id="5"[^>]*>/,
+    )?.[0] ?? "";
+
+  return { ...fixture, appearance, roomPath };
+}
+
+void test("Room appearance default values", async () => {
+  const { states, createProjector } =
+    createTrailAppearanceFixture();
+
+  const p = createProjector();
+
+  await p.createAppearanceObjects(
+    { id: "robot", raw: {} }, "Robot",
+  );
+
+  const base = "devices.Robot.appearance.";
+
+  assert.deepEqual(states.get(base + "roomOpacity"), {
+    val: 100,
+    ack: true,
+  });
+
+  assert.deepEqual(states.get(base + "roomBorderWidth"), {
+    val: 1.5,
+    ack: true,
+  });
+});
+
+void test("Room appearance custom opacity", async () => {
+  const { appearance, roomPath } = createRoomAppearanceTest();
+
+  await appearance("roomOpacity", 65);
+
+  assert.match(roomPath(), /fill-opacity="0\.65"/);
+  assert.match(roomPath("html"), /fill-opacity="0\.65"/);
+});
+
+void test("Room appearance fully transparent rooms", async () => {
+  const { appearance, roomPath } = createRoomAppearanceTest();
+
+  await appearance("roomOpacity", 0);
+
+  assert.match(roomPath(), /fill-opacity="0"/);
+  assert.match(roomPath(), /stroke-width="1\.5"/);
+});
+
+void test("Room appearance full opacity restores defaults", async () => {
+  const { appearance, roomPath } = createRoomAppearanceTest();
+
+  await appearance("roomOpacity", 50);
+  assert.match(roomPath(), /fill-opacity="0\.5"/);
+
+  await appearance("roomOpacity", 100);
+
+  assert.ok(roomPath().length > 0);
+  assert.ok(!roomPath().includes("fill-opacity="));
+});
+
+void test("Room appearance custom border width", async () => {
+  const { appearance, roomPath } = createRoomAppearanceTest();
+
+  await appearance("roomBorderWidth", 3.5);
+
+  assert.match(roomPath(), /stroke-width="3\.5"/);
+  assert.match(roomPath("html"), /stroke-width="3\.5"/);
+});
+
+void test("Room appearance hidden borders", async () => {
+  const { appearance, roomPath } = createRoomAppearanceTest();
+
+  await appearance("roomBorderWidth", 0);
+
+  assert.match(roomPath(), /stroke-width="0"/);
+  assert.match(roomPath(), /fill="#3f5944"/);
+});
+
+void test("Room appearance validates numeric limits", async () => {
+  const { appearance, states } = createRoomAppearanceTest();
+
+  const base = "devices.Robot.appearance.";
+
+  for (const [key, input, expected] of [
+    ["roomOpacity", -10, 0],
+    ["roomOpacity", 150, 100],
+    ["roomOpacity", NaN, 100],
+    ["roomBorderWidth", -2, 0],
+    ["roomBorderWidth", 25, 10],
+    ["roomBorderWidth", Infinity, 1.5],
+  ] as const) {
+    await appearance(key, input);
+
+    assert.deepEqual(states.get(base + key), {
+      val: expected,
+      ack: true,
+    });
+  }
+});
+
+void test("Room appearance preserves individual colors", async () => {
+  const { appearance, change, roomPath } =
+    createRoomAppearanceTest();
+
+  await change("color", "#123456");
+  await change("borderColor", "#abcdef");
+
+  await appearance("roomOpacity", 70);
+  await appearance("roomBorderWidth", 2.5);
+
+  assert.match(roomPath(), /fill="#123456"/);
+  assert.match(roomPath(), /stroke="#abcdef"/);
+  assert.match(roomPath(), /fill-opacity="0\.7"/);
+  assert.match(roomPath(), /stroke-width="2\.5"/);
+});
+
+void test("Room appearance preserves cleaning trail", async () => {
+  const { p, appearance, read } = createRoomAppearanceTest();
+
+  const points = [
+    { x: 10, y: 20 },
+    { x: 50, y: 80 },
+    { x: 100, y: 100 },
+  ];
+
+  p.trails.set("robot", points);
+
+  await appearance("roomOpacity", 25);
+  await appearance("roomBorderWidth", 4);
+
+  assert.match(read("svg"), /class="cleaning-trail"/);
+  assert.match(read("html"), /class="cleaning-trail"/);
+
+  assert.deepEqual(JSON.parse(read("trail")), points);
+});
+
+void test("Room appearance survives adapter restart", async () => {
+  const { createProjector } = createTrailAppearanceFixture();
+
+  const first = createProjector();
+  const robot = { id: "robot", raw: {} };
+
+  await first.createAppearanceObjects(robot, "Robot");
+
+  await first.handleAppearanceChange(
+    "robot", "Robot", "roomOpacity", 65,
+  );
+
+  await first.handleAppearanceChange(
+    "robot", "Robot", "roomBorderWidth", 0,
+  );
+
+  const restarted = createProjector();
+
+  await restarted.createAppearanceObjects(robot, "Robot");
+
+  const settings = restarted.appearances.get("robot") as
+    unknown as {
+      roomOpacity: number;
+      roomBorderWidth: number;
+    };
+
+  assert.equal(settings.roomOpacity, 65);
+  assert.equal(settings.roomBorderWidth, 0);
+});
+
+
+void test("Room labels default settings", async () => {
+  const { states, createProjector } =
+    createTrailAppearanceFixture();
+
+  const p = createProjector();
+
+  await p.createAppearanceObjects(
+    { id: "robot", raw: {} }, "Robot",
+  );
+
+  const base = "devices.Robot.appearance.";
+
+  for (const [key, value] of [
+    ["roomLabelColor", ""],
+    ["roomLabelSize", 100],
+    ["roomLabelsVisible", true],
+    ["roomLabelOutlineColor", "#000000"],
+    ["roomLabelOutlineWidth", 0],
+  ] as const) {
+    assert.deepEqual(states.get(base + key), {
+      val: value,
+      ack: true,
+    });
+  }
+});
+
+void test("Room labels custom font color", async () => {
+  const { appearance, read } = createRoomAppearanceTest();
+
+  await appearance("roomLabelColor", "#abcdef");
+
+  for (const key of ["svg", "html"]) {
+    assert.match(read(key), /<text[^>]*fill="#abcdef"/);
+  }
+});
+
+void test("Room labels restore inherited color", async () => {
+  const { appearance, read } = createRoomAppearanceTest();
+
+  await appearance("roomLabelColor", "#123456");
+  await appearance("roomLabelColor", "");
+
+  assert.match(read("svg"), /<text[^>]*fill="currentColor"/);
+});
+
+void test("Room labels custom font size", async () => {
+  const { appearance, read } = createRoomAppearanceTest();
+
+  await appearance("roomLabelSize", 100);
+
+  const before = Number(
+    read("svg").match(/font-size="([\d.]+)em"/)?.[1],
+  );
+
+  await appearance("roomLabelSize", 150);
+
+  const after = Number(
+    read("svg").match(/font-size="([\d.]+)em"/)?.[1],
+  );
+
+  assert.ok(Number.isFinite(before));
+  assert.ok(Number.isFinite(after));
+  assert.ok(Math.abs(after - before * 1.5) < 0.01);
+});
+
+void test("Room labels visibility toggle", async () => {
+  const { appearance, read } = createRoomAppearanceTest();
+
+  await appearance("roomLabelsVisible", false);
+
+  assert.ok(!read("svg").includes("<text"));
+  assert.ok(!read("html").includes("<text"));
+
+  assert.match(read("svg"), /data-room-id="5"/);
+
+  await appearance("roomLabelsVisible", true);
+
+  assert.match(read("svg"), /<text/);
+  assert.match(read("html"), />Kitchen<\/text>/);
+});
+
+void test("Room labels custom outline", async () => {
+  const { appearance, read } = createRoomAppearanceTest();
+
+  await appearance("roomLabelOutlineColor", "#112233");
+  await appearance("roomLabelOutlineWidth", 2.5);
+
+  for (const key of ["svg", "html"]) {
+    const label = read(key).match(/<text[^>]*>/)?.[0] ?? "";
+
+    assert.match(label, /stroke="#112233"/);
+    assert.match(label, /stroke-width="2\.5"/);
+    assert.match(label, /paint-order="stroke fill"/);
+  }
+});
+
+void test("Room labels disable outline", async () => {
+  const { appearance, read } = createRoomAppearanceTest();
+
+  await appearance("roomLabelOutlineWidth", 3);
+  await appearance("roomLabelOutlineWidth", 0);
+
+  const label = read("svg").match(/<text[^>]*>/)?.[0] ?? "";
+
+  assert.ok(label.length > 0);
+  assert.ok(!label.includes("stroke-width="));
+  assert.ok(!label.includes("paint-order="));
+});
+
+void test("Room labels validate invalid settings", async () => {
+  const { appearance, states } = createRoomAppearanceTest();
+
+  const base = "devices.Robot.appearance.";
+
+  for (const [key, input, expected] of [
+    ["roomLabelColor", "invalid", ""],
+    ["roomLabelOutlineColor", "invalid", "#000000"],
+    ["roomLabelSize", 10, 50],
+    ["roomLabelSize", 500, 200],
+    ["roomLabelSize", NaN, 100],
+    ["roomLabelOutlineWidth", -2, 0],
+    ["roomLabelOutlineWidth", 50, 5],
+    ["roomLabelOutlineWidth", Infinity, 0],
+  ] as const) {
+    await appearance(key, input);
+
+    assert.deepEqual(states.get(base + key), {
+      val: expected,
+      ack: true,
+    });
+  }
+});
+
+void test("Room labels remain horizontal after rotation", async () => {
+  const { p, appearance, read } = createRoomAppearanceTest();
+
+  const internal = p as unknown as {
+    rotations: Map<string, number>;
+  };
+
+  for (const rotation of [0, 90, 180, 270]) {
+    internal.rotations.set("robot", rotation);
+
+    await appearance("roomLabelColor", "#ffffff");
+
+    const label = read("svg").match(/<text[^>]*>/)?.[0] ?? "";
+
+    assert.ok(label.includes(`rotate(${-rotation} `));
+    assert.match(label, /fill="#ffffff"/);
+  }
+});
+
+void test("Room labels survive adapter restart", async () => {
+  const { createProjector } = createTrailAppearanceFixture();
+
+  const first = createProjector();
+  const robot = { id: "robot", raw: {} };
+
+  await first.createAppearanceObjects(robot, "Robot");
+
+  const settings = [
+    ["roomLabelColor", "#abcdef"],
+    ["roomLabelSize", 130],
+    ["roomLabelsVisible", false],
+    ["roomLabelOutlineColor", "#112233"],
+    ["roomLabelOutlineWidth", 2.5],
+  ] as const;
+
+  for (const [key, value] of settings) {
+    await first.handleAppearanceChange(
+      "robot", "Robot", key, value,
+    );
+  }
+
+  const restarted = createProjector();
+
+  await restarted.createAppearanceObjects(robot, "Robot");
+
+  const restored = restarted.appearances.get("robot") as
+    unknown as Record<string, unknown>;
+
+  for (const [key, value] of settings) {
+    assert.equal(restored[key], value);
+  }
+});
+
+void test("Map lines stored per robot and restored", async () => {
+  const { states, createProjector } = createTrailAppearanceFixture();
+  const first = createProjector();
+  const robot = { id: "robot", raw: {} };
+  await first.createAppearanceObjects(robot, "Robot");
+  for (const [key, def, val] of [
+    ["outlineColor", "#64748b", "#123456"],
+    ["outlineWidth", 2, 0],
+    ["blockLineColor", "#ef4444", "#abcdef"],
+    ["blockLineWidth", 2, 3.5],
+  ] as const) {
+    const path = "devices.Robot.appearance." + key;
+    assert.equal(states.get(path)?.val, def);
+    await first.handleAppearanceChange("robot", "Robot", key, val);
+    assert.deepEqual(states.get(path), { val, ack: true });
+  }
+  const next = createProjector();
+  await next.createAppearanceObjects(robot, "Robot");
+  await next.createAppearanceObjects({ id: "other", raw: {} }, "Other");
+  const saved = next.appearances.get("robot") as unknown as Record<string, unknown>;
+  assert.equal(saved.outlineColor, "#123456");
+  assert.equal(saved.outlineWidth, 0);
+  assert.equal(saved.blockLineColor, "#abcdef");
+  assert.equal(saved.blockLineWidth, 3.5);
+  assert.equal(states.get("devices.Other.appearance.outlineWidth")?.val, 2);
+});
+
+void test("Map lines update both floors without changing selected map", async () => {
+  const { p, appearance, read } = createRoomAppearanceTest();
+
+  const floors = p.floorSnapshots.get("robot");
+  assert.ok(floors);
+
+  const first = floors.get("1001");
+  const second = floors.get("1002");
+
+  assert.ok(first);
+  assert.ok(second);
+  const points = [[{ x: 0, y: 0 }, { x: 120, y: 80 }]];
+  for (const floor of [first, second]) {
+    Object.assign(floor, { outlines: points, blockLines: points });
+  }
+  await appearance("outlineColor", "#112233");
+  await appearance("blockLineWidth", 4.5);
+  for (const key of ["svg", "html", "floors.1001.svg", "floors.1002.html"]) {
+    assert.match(read(key), /class="map-outline"[^>]*stroke="#112233"/);
+    assert.match(read(key), /class="map-block-line"[^>]*stroke-width="4\.5"/);
+  }
+  await appearance("outlineWidth", 0);
+  assert.ok(!read("svg").includes('class="map-outline"'));
+  assert.ok(!read("floors.1002.svg").includes('class="map-outline"'));
+  assert.match(read("svg"), /class="map-block-line"/);
+  assert.equal(read("id"), "1001");
+  assert.deepEqual(JSON.parse(read("snapshot")).outlines, points);
+});
+
+function beta7Follow() {
+  const { p, read, select } = createColorRenderTest();
+  const api = p as unknown as {
+    handleStateChange(id: string, state: { val: boolean; ack: boolean }): Promise<void>;
+    setMapSnapshot(id: string, snapshot: unknown): Promise<void>;
+    cleaningActive: Set<string>;
+    returningActive: Set<string>;
+    runtimeStatuses: Map<string, { clean: string; station: string }>;
+    addTrailPoint(id: string, point: { x: number; y: number }): void;
+  };
+  const follow = (val: boolean, ack = false) => api.handleStateChange(
+    "ecovacs-deebot2.0.devices.Robot.map.multiFloor.autoFollow", { val, ack },
+  );
+  return { p, api, read, select, follow };
+}
+
+void test("Beta7 follow restores the current map immediately", async () => {
+  const { read, select, follow } = beta7Follow();
+  await select("1002");
+  assert.equal(read("multiFloor.autoFollow"), "false");
+  assert.equal(read("id"), "1002");
+  await follow(true);
+  assert.equal(read("multiFloor.selectedId"), "");
+  assert.equal(read("multiFloor.autoFollow"), "true");
+  assert.equal(read("id"), "1001");
+  assert.equal(read("floors.1002.select"), "false");
+});
+
+void test("Beta7 follow pins the displayed floor and ignores ACK", async () => {
+  const { read, follow } = beta7Follow();
+  await follow(false);
+  await follow(true, true);
+  assert.equal(read("multiFloor.selectedId"), "1001");
+  assert.equal(read("multiFloor.autoFollow"), "false");
+});
+
+void test("Beta7 follow switches in both directions and keeps manual selection", async () => {
+  const { p, api, read, follow } = beta7Follow();
+  const floors = p.floorSnapshots.get("robot")!;
+  const send = async (id: string, active: boolean) => {
+    await api.setMapSnapshot("robot", {
+      ...(floors.get(id) as object), isCurrentMap: active,
+    });
+  };
+  await follow(true);
+  await send("1002", true);
+  assert.equal(read("multiFloor.activeId"), "1002");
+  await send("1001", false);
+  assert.equal(read("id"), "1002");
+  await follow(false);
+  await send("1002", false);
+  await send("1001", true);
+  assert.equal(read("id"), "1002");
+  assert.equal(read("multiFloor.activeId"), "1001");
+  await follow(true);
+  assert.equal(read("id"), "1001");
+});
+
+void test("Beta7 station jitter pauses trail without deleting it", () => {
+  const { p, api } = beta7Follow();
+  api.returningActive.add("robot");
+  api.runtimeStatuses.set("robot", { clean: "returning", station: "washing" });
+  p.trails.set("robot", [{ x: 1, y: 1 }]);
+  api.addTrailPoint("robot", { x: 4, y: 8 });
+  assert.equal(p.trails.get("robot")?.length, 1);
+  api.runtimeStatuses.set("robot", { clean: "cleaning", station: "idle" });
+  api.addTrailPoint("robot", { x: 8, y: 9 });
+  assert.equal(p.trails.get("robot")?.length, 2);
+});
+
+function beta7Transport() {
+  const calls: string[] = [];
+  const values = new Map<string, unknown>();
+  const bot = Object.assign(new EventEmitter(), {
+    deviceClass: "9eamof", is950type: () => true,
+    hasMoppingSystem: () => true, mapDataObjectQueue: [],
+    run: (command: string) => { calls.push(command); },
+  });
+  const stops = new Map<number, () => void>();
+  const intervals = new Set<number>();
+  let seq = 0;
+  const timers = {
+    setTimeout(fn: () => void) { stops.set(++seq, fn); return seq; },
+    clearTimeout(id: number) { stops.delete(id); },
+    setInterval() { intervals.add(++seq); return seq; },
+    clearInterval(id: number) { intervals.delete(id); },
+  };
+  const t = new VacBotTransport(bot, undefined, timers as never);
+  t.onTelemetryUpdate((k, v) => { values.set(k, v); });
+  const work = (status: string) => bot.emit("WorkState", { status });
+  return { bot, calls, values, stops, intervals, t, work };
+}
+
+void test("Beta7 repeated idle does not postpone polling shutdown", () => {
+  const { work, stops, intervals } = beta7Transport();
+  work("cleaning");
+  assert.equal(intervals.size, 2);
+  work("idle");
+  const first = [...stops.values()][0];
+  assert.ok(first);
+  work("idle");
+  work("charging");
+  assert.equal([...stops.values()][0], first);
+  first();
+  assert.equal(intervals.size, 0);
+});
+
+void test("Beta7 resumed cleaning cancels the pending stop", () => {
+  const { work, stops, intervals } = beta7Transport();
+  work("cleaning");
+  work("idle");
+  work("cleaning");
+  assert.equal(stops.size, 0);
+  assert.equal(intervals.size, 2);
+});
+
+void test("Beta7 error polling avoids synthetic success and ignores malformed clears", () => {
+  const { t, bot, calls, values } = beta7Transport();
+  t.requestTelemetry();
+  assert.ok(calls.includes("GetError"));
+  assert.ok(!values.has("extended.errorCode"));
+  bot.emit("ErrorCode", "318");
+  for (const bad of [null, "", false, [], " ", "0x0"]) bot.emit("ErrorCode", bad);
+  assert.equal(values.get("consumables.wasteWaterFull"), true);
+  bot.emit("ErrorCode", 0);
+  assert.equal(values.get("consumables.wasteWaterFull"), false);
+});
+
+void test("Beta7 runtime errors are polled at most once per minute", () => {
+  const { t, calls, work } = beta7Transport();
+  const api = t as unknown as { requestRuntimeStates(): void; lastRuntimeErrorRequest: number };
+  work("cleaning");
+  api.requestRuntimeStates();
+  assert.equal(calls.filter(c => c === "GetError").length, 1);
+  api.lastRuntimeErrorRequest -= 61000;
+  api.requestRuntimeStates();
+  assert.equal(calls.filter(c => c === "GetError").length, 2);
+});
+
+void test("Beta7 cleaning type uses fresh detailed mode and honors native stats", () => {
+  const { work, bot, values } = beta7Transport();
+  work("cleaning");
+  bot.emit("CleanReport", "spot_area");
+  bot.emit("CurrentStats", { cleanType: "", cleanedSeconds: 640 });
+  assert.equal(values.get("statistics.current.cleanType"), "spot_area");
+  assert.equal(values.get("statistics.current.cleanedSeconds"), 640);
+  bot.emit("CurrentStats", { cleanType: "auto" });
+  assert.equal(values.get("statistics.current.cleanType"), "auto");
+});
+
+void test("Beta7 old cleaning mode is discarded after return", () => {
+  const { work, bot, values } = beta7Transport();
+  work("cleaning");
+  bot.emit("CleanReport", "custom_area");
+  work("returning");
+  work("cleaning");
+  bot.emit("CurrentStats", { cleanType: "" });
+  assert.equal(values.get("statistics.current.cleanType"), "");
+});

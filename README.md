@@ -70,7 +70,7 @@ Each robot has its own tree under `devices.<robot-name>`:
 
 Use `devices.<robot>.map.html` for the interactive HTML map in a compatible VIS HTML widget. Select rooms on the map or through their `selected` states, then use the appropriate cleaning control. Custom-area editing uses `customArea.active` and `customArea.values`.
 
-Use `map.multiFloor.selectedId` to select the map **displayed by the adapter**. An empty value follows the latest map automatically. `map.multiFloor.list` lists known maps. The selected ID does not issue a physical floor-switch, restore or overwrite command to the robot. Move the robot to the desired floor and let it localize as required by its model. The expert `map.floors` objects retain individual map snapshots; ordinary room controls are under `rooms`.
+Use `map.multiFloor.selectedId` to select the map **displayed by the adapter**. An empty value follows the latest map automatically. The switch `map.multiFloor.autoFollow` mirrors this choice. Turn it on to release a manual selection and immediately follow the active map. Turn it off to pin the current map once one is available. Selecting a floor manually turns following off. The saved selection survives restart. `map.multiFloor.list` lists known maps. The selected ID does not issue a physical floor-switch, restore or overwrite command to the robot. Move the robot to the desired floor and let it localize as required by its model. The expert `map.floors` objects retain individual map snapshots; ordinary room controls are under `rooms`.
 
 `history.current` contains the current live report; `history.events` contains the stored event list. History describes reported or inferred transitions, with availability and accuracy depending on the robot's telemetry.
 
@@ -296,3 +296,26 @@ Hardware validation of the new station integration remains pending.
 Live position latency, configurable map colors and cleaning type
 require further investigation.
 Native V2 driving trace processing remains unimplemented.
+
+### 0.10.128-beta.7
+
+Experimental T80 and X9 OMNI update.
+
+- Process explicit WorkState washing and drying reports when the dock position is delayed.
+- Close the trail after a return, wash and confirmed final drying. Preserve intermediate cycles.
+- Add numeric error diagnostics for supported models when map diagnostics are enabled.
+- Add per-robot trail, room opacity, border and label settings under `devices.<robot>.appearance`.
+- Customize room fill and border using `rooms.<id>.color` and `rooms.<id>.borderColor`.
+  Use #RRGGBB or clear the value to restore automatic colors. Colors are stored per floor.
+- Configure `outlineColor`, `outlineWidth`, `blockLineColor` and `blockLineWidth`.
+  Width 0 hides a line without changing the map or robot settings.
+- Refresh inactive floor images on appearance changes and translate new appearance controls.
+- Remove redundant customWaterAmount validation. The integer range remains 0 to 50.
+- Stop repeated idle reports from extending position polling indefinitely.
+- Skip trail jitter during stationary washing or drying after return or at the dock.
+- Use a recent detailed cleaning report for missing statistics mode during confirmed cleaning.
+- Request errors during T80/X9 runtime polling and avoid an artificial initial all-clear.
+- With diagnostics enabled, log statistics updates and slow map projection (at least one second).
+
+Hardware and VIS2 validation is pending, including both tank warnings and long-running delays.
+The trail still uses position samples. Native V2 trace decoding is not included.

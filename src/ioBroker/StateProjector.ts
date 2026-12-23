@@ -56,6 +56,8 @@ export class StateProjector {
   private readonly currentSpotAreaIds = new Map<string, string[]>();
   private readonly announcedSpotTargets = new Map<string, string>();
   private readonly rotations = new Map<string, number>();
+  private readonly roomColorWrites =
+    new Map<string, Promise<void>>();
   private readonly robotCapabilities = new Map<string, RobotCapabilities>();
   private readonly customAreas = new Map<
     string,
@@ -78,7 +80,25 @@ export class StateProjector {
   private readonly customAreaTargetReached = new Set<string>();
   private readonly appearances = new Map<
     string,
-    { robotSizePercent: number; robotImageUrl: string }
+    {
+      robotSizePercent: number;
+      robotImageUrl: string;
+      trailColor: string;
+      trailWidth: number;
+      trailOpacity: number;
+      trailVisible: boolean;
+      roomOpacity: number;
+      roomBorderWidth: number;
+      roomLabelColor: string;
+      roomLabelSize: number;
+      roomLabelsVisible: boolean;
+      roomLabelOutlineColor: string;
+      roomLabelOutlineWidth: number;
+      outlineColor: string;
+      outlineWidth: number;
+      blockLineColor: string;
+      blockLineWidth: number;
+    }
   >();
   private readonly trails = new Map<string, Point[]>();
   private readonly cleaningActive = new Set<string>();
@@ -388,6 +408,19 @@ export class StateProjector {
         }
         return;
       }
+      if (id.endsWith(`.devices.${objectId}.map.multiFloor.autoFollow`)) {
+        await this.robotReady.get(robotId);
+        const pinned = this.selectedFloorIds.get(robotId) ?? "";
+        const current = pinned || this.latestSnapshots.get(robotId)?.mapId;
+        if (state.val === true || (state.val === false && !pinned && current)) {
+          await this.selectDisplayedFloor(robotId, objectId, state.val ? "" : current!);
+        } else {
+          await this.adapter.setStateAsync(
+            `devices.${objectId}.map.multiFloor.autoFollow`, !pinned, true,
+          );
+        }
+        return;
+      }
       if (id.endsWith(`.devices.${objectId}.map.multiFloor.selectedId`)) {
         await this.selectDisplayedFloor(
           robotId,
@@ -519,22 +552,6 @@ export class StateProjector {
             }
           }
 
-          if (setting === "customWaterAmount") {
-            const raw = state.val;
-
-            if (
-              (typeof raw !== "number" && typeof raw !== "string") ||
-              String(raw).trim() === "" ||
-              !Number.isSafeInteger(Number(raw)) ||
-              Number(raw) < 0 ||
-              Number(raw) > 50
-            ) {
-              throw new Error(
-                "customWaterAmount must be an integer from 0 to 50",
-              );
-            }
-          }
-
           await this.executeCommand(robotId, objectId, {
             type: "setSetting",
             setting,
@@ -556,7 +573,11 @@ export class StateProjector {
       }
       const roomPrefix = `.devices.${objectId}.rooms.`;
       const roomIndex = id.lastIndexOf(roomPrefix);
-      const property = id.endsWith(".name")
+      const property = id.endsWith(".color")
+        ? "color"
+        : id.endsWith(".borderColor")
+          ? "borderColor"
+          : id.endsWith(".name")
         ? "name"
         : id.endsWith(".group")
           ? "group"
@@ -579,6 +600,19 @@ export class StateProjector {
       if (!snapshot || !room) {
         return;
       }
+
+      if (property === "color" || property === "borderColor") {
+        await this.handleRoomColorChange(
+          robotId,
+          objectId,
+          snapshot.mapId,
+          room.id,
+          property,
+          state.val,
+        );
+        return;
+      }
+
       if (property === "selected") {
         await this.adapter.setStateAsync(
           `devices.${objectId}.rooms.${roomObjectId}.selected`,
@@ -706,12 +740,23 @@ export class StateProjector {
     robotId: string,
     snapshot: MapSnapshot,
   ): Promise<void> {
+    const queuedAt = Date.now();
     const previous =
       this.mapProjectionQueues.get(robotId) ?? Promise.resolve();
 
     const pending = previous
       .catch(() => undefined)
-      .then(() => this.projectMapSnapshot(robotId, snapshot));
+      .then(async () => {
+        const startedAt = Date.now();
+        await this.projectMapSnapshot(robotId, snapshot);
+        const waitMs = startedAt - queuedAt;
+        const writeMs = Date.now() - startedAt;
+        if (waitMs >= 1000 || writeMs >= 1000) {
+          this.logStatusDiagnostic(
+            robotId, `MapDelay waitMs=${waitMs} writeMs=${writeMs}`, "unknown",
+          );
+        }
+      });
 
     this.mapProjectionQueues.set(robotId, pending);
 
@@ -809,6 +854,21 @@ export class StateProjector {
             : undefined,
         robotSizePercent: this.appearances.get(robotId)?.robotSizePercent,
         robotImageUrl: this.appearances.get(robotId)?.robotImageUrl,
+        trailColor: this.appearances.get(robotId)?.trailColor,
+        trailWidth: this.appearances.get(robotId)?.trailWidth,
+        trailOpacity: this.appearances.get(robotId)?.trailOpacity,
+        trailVisible: this.appearances.get(robotId)?.trailVisible,
+        roomOpacity: this.appearances.get(robotId)?.roomOpacity,
+        roomBorderWidth: this.appearances.get(robotId)?.roomBorderWidth,
+        roomLabelColor: this.appearances.get(robotId)?.roomLabelColor,
+        roomLabelSize: this.appearances.get(robotId)?.roomLabelSize,
+        roomLabelsVisible: this.appearances.get(robotId)?.roomLabelsVisible,
+        roomLabelOutlineColor: this.appearances.get(robotId)?.roomLabelOutlineColor,
+        roomLabelOutlineWidth: this.appearances.get(robotId)?.roomLabelOutlineWidth,
+        outlineColor: this.appearances.get(robotId)?.outlineColor,
+        outlineWidth: this.appearances.get(robotId)?.outlineWidth,
+        blockLineColor: this.appearances.get(robotId)?.blockLineColor,
+        blockLineWidth: this.appearances.get(robotId)?.blockLineWidth,
       },
     );
     const html = `<div class="ecovacs-map-widget" style="display:block;width:100%;height:100%;overflow:hidden">${svg}</div>`;
@@ -829,6 +889,7 @@ export class StateProjector {
       ["active", "Aktive Etage", "boolean", "indicator"],
       ["built", "Karte vollständig erstellt", "boolean", "indicator"],
       ["snapshot", "Kartenschnappschuss der Etage", "string", "json"],
+      ["roomColors", "Raumfarben der Etage", "string", "json"],
       ["svg", "SVG-Karte der Etage", "string", "html"],
       ["html", "HTML-Karte der Etage", "string", "html"],
     ] as Array<[string, string, "string" | "number" | "boolean", string]>) {
@@ -880,9 +941,10 @@ export class StateProjector {
         native: {},
       },
     );
-    const activeFloor = [...floors.values()].find(
-      (floor) => floor.isCurrentMap !== false,
-    );
+    // The incoming active map can precede the old floor's inactive update.
+    const activeFloor = snapshot.isCurrentMap === true
+      ? snapshot
+      : [...floors.values()].find((floor) => floor.isCurrentMap !== false);
     await Promise.all([
       this.adapter.setStateAsync(`${floorBase}.id`, snapshot.mapId, true),
       this.adapter.setStateAsync(
@@ -954,11 +1016,197 @@ export class StateProjector {
     ]);
   }
 
+  private async handleRoomColorChange(
+    robotId: string,
+    objectId: string,
+    mapId: string,
+    roomId: string,
+    property: "color" | "borderColor",
+    value: unknown,
+  ): Promise<void> {
+    const previous =
+      this.roomColorWrites.get(robotId) ?? Promise.resolve();
+
+    const pending = previous.catch(() => undefined).then(async () => {
+      const base = `devices.${objectId}`;
+      const floorBase =
+        `${base}.map.floors.${toDeviceObjectId(mapId)}`;
+
+      const colors = await this.readFloorRoomColors(floorBase);
+
+      const current = colors.get(roomId) ?? {
+        color: "",
+        borderColor: "",
+      };
+
+      const normalized = this.normalizeRoomColor(value);
+      const reset = typeof value === "string" && !value.trim();
+
+      if (normalized || reset) {
+        current[property] = normalized;
+
+        if (current.color || current.borderColor) {
+          colors.set(roomId, current);
+        } else {
+          colors.delete(roomId);
+        }
+
+        await this.adapter.setStateAsync(
+          `${floorBase}.roomColors`,
+          JSON.stringify(Object.fromEntries(colors)),
+          true,
+        );
+      }
+
+      const snapshot = this.displayedSnapshot(robotId);
+
+      if (!snapshot || snapshot.mapId !== mapId) {
+        return;
+      }
+
+      await this.adapter.setStateAsync(
+        `${base}.rooms.${toDeviceObjectId(roomId)}.${property}`,
+        current[property],
+        true,
+      );
+
+      await this.writeSnapshot(
+        robotId,
+        snapshot,
+        snapshot.isCurrentMap !== false,
+      );
+    });
+
+    this.roomColorWrites.set(robotId, pending);
+
+    try {
+      await pending;
+    } finally {
+      if (this.roomColorWrites.get(robotId) === pending) {
+        this.roomColorWrites.delete(robotId);
+      }
+    }
+  }
+
+  private applyRoomColors(
+    room: Room,
+    colors?: {
+      color: string;
+      borderColor: string;
+    },
+  ): Room {
+    const result = { ...room };
+
+    // Preserve the original room structure when no
+    // individual colors have been configured.
+    delete result.color;
+    delete result.borderColor;
+
+    const color = this.normalizeRoomColor(colors?.color);
+    const borderColor = this.normalizeRoomColor(
+      colors?.borderColor,
+    );
+
+    if (color) {
+      result.color = color;
+    }
+
+    if (borderColor) {
+      result.borderColor = borderColor;
+    }
+
+    return result;
+  }
+
+  private static readonly mapSettingLabels: Record<string, Record<string, string>> = {
+      trailColor: {"fr": "Couleur du trajet", "es": "Color del recorrido", "it": "Colore del percorso", "nl": "Spoorkleur", "pl": "Kolor trasy", "pt": "Cor do trajeto", "ru": "Цвет маршрута", "uk": "Колір маршруту", "zh-cn": "轨迹颜色"},
+      trailWidth: {"fr": "Largeur du trajet", "es": "Grosor del recorrido", "it": "Spessore del percorso", "nl": "Spoorbreedte", "pl": "Grubość trasy", "pt": "Espessura do trajeto", "ru": "Толщина маршрута", "uk": "Товщина маршруту", "zh-cn": "轨迹宽度"},
+      trailOpacity: {"fr": "Opacité du trajet", "es": "Opacidad del recorrido", "it": "Opacità del percorso", "nl": "Dekking van het spoor", "pl": "Krycie trasy", "pt": "Opacidade do trajeto", "ru": "Непрозрачность маршрута", "uk": "Непрозорість маршруту", "zh-cn": "轨迹不透明度"},
+      trailVisible: {"fr": "Afficher le trajet", "es": "Mostrar recorrido", "it": "Mostra percorso", "nl": "Spoor tonen", "pl": "Pokaż trasę", "pt": "Mostrar trajeto", "ru": "Показывать маршрут", "uk": "Показувати маршрут", "zh-cn": "显示轨迹"},
+      roomOpacity: {"fr": "Opacité des pièces", "es": "Opacidad de las habitaciones", "it": "Opacità delle stanze", "nl": "Dekking van kamers", "pl": "Krycie pomieszczeń", "pt": "Opacidade das divisões", "ru": "Непрозрачность комнат", "uk": "Непрозорість кімнат", "zh-cn": "房间不透明度"},
+      roomBorderWidth: {"fr": "Épaisseur des contours des pièces", "es": "Grosor del borde de las habitaciones", "it": "Spessore del bordo delle stanze", "nl": "Lijndikte van kamerranden", "pl": "Grubość obramowania pomieszczeń", "pt": "Espessura do contorno das divisões", "ru": "Толщина границ комнат", "uk": "Товщина меж кімнат", "zh-cn": "房间边框宽度"},
+      roomLabelColor: {"fr": "Couleur des noms des pièces", "es": "Color de los nombres de las habitaciones", "it": "Colore dei nomi delle stanze", "nl": "Kleur van kamernamen", "pl": "Kolor nazw pomieszczeń", "pt": "Cor dos nomes das divisões", "ru": "Цвет названий комнат", "uk": "Колір назв кімнат", "zh-cn": "房间名称颜色"},
+      roomLabelSize: {"fr": "Taille des noms des pièces", "es": "Tamaño de los nombres de las habitaciones", "it": "Dimensione dei nomi delle stanze", "nl": "Grootte van kamernamen", "pl": "Rozmiar nazw pomieszczeń", "pt": "Tamanho dos nomes das divisões", "ru": "Размер названий комнат", "uk": "Розмір назв кімнат", "zh-cn": "房间名称字号"},
+      roomLabelsVisible: {"fr": "Afficher les noms des pièces", "es": "Mostrar nombres de habitaciones", "it": "Mostra nomi delle stanze", "nl": "Kamernamen tonen", "pl": "Pokaż nazwy pomieszczeń", "pt": "Mostrar nomes das divisões", "ru": "Показывать названия комнат", "uk": "Показувати назви кімнат", "zh-cn": "显示房间名称"},
+      roomLabelOutlineColor: {"fr": "Couleur du contour du texte", "es": "Color del contorno del texto", "it": "Colore del contorno del testo", "nl": "Kleur van tekstomtrek", "pl": "Kolor obrysu tekstu", "pt": "Cor do contorno do texto", "ru": "Цвет обводки текста", "uk": "Колір обведення тексту", "zh-cn": "文字描边颜色"},
+      roomLabelOutlineWidth: {"fr": "Épaisseur du contour du texte", "es": "Grosor del contorno del texto", "it": "Spessore del contorno del testo", "nl": "Dikte van tekstomtrek", "pl": "Grubość obrysu tekstu", "pt": "Espessura do contorno do texto", "ru": "Толщина обводки текста", "uk": "Товщина обведення тексту", "zh-cn": "文字描边宽度"},
+      outlineColor: {"fr": "Couleur du contour de la carte", "es": "Color del contorno del mapa", "it": "Colore del contorno della mappa", "nl": "Kleur van kaartomtrek", "pl": "Kolor obrysu mapy", "pt": "Cor do contorno do mapa", "ru": "Цвет контура карты", "uk": "Колір контуру карти", "zh-cn": "地图轮廓颜色"},
+      outlineWidth: {"fr": "Épaisseur du contour de la carte", "es": "Grosor del contorno del mapa", "it": "Spessore del contorno della mappa", "nl": "Dikte van kaartomtrek", "pl": "Grubość obrysu mapy", "pt": "Espessura do contorno do mapa", "ru": "Толщина контура карты", "uk": "Товщина контуру карти", "zh-cn": "地图轮廓宽度"},
+      blockLineColor: {"fr": "Couleur des barrières", "es": "Color de las barreras", "it": "Colore delle barriere", "nl": "Kleur van blokkades", "pl": "Kolor barier", "pt": "Cor das barreiras", "ru": "Цвет барьеров", "uk": "Колір бар’єрів", "zh-cn": "虚拟墙颜色"},
+      blockLineWidth: {"fr": "Épaisseur des barrières", "es": "Grosor de las barreras", "it": "Spessore delle barriere", "nl": "Dikte van blokkades", "pl": "Grubość barier", "pt": "Espessura das barreiras", "ru": "Толщина барьеров", "uk": "Товщина бар’єрів", "zh-cn": "虚拟墙宽度"},
+      color: {"fr": "Couleur de la pièce", "es": "Color de la habitación", "it": "Colore della stanza", "nl": "Kamerkleur", "pl": "Kolor pomieszczenia", "pt": "Cor da divisão", "ru": "Цвет комнаты", "uk": "Колір кімнати", "zh-cn": "房间颜色"},
+      borderColor: {"fr": "Couleur du contour de la pièce", "es": "Color del borde de la habitación", "it": "Colore del bordo della stanza", "nl": "Kleur van kamerrand", "pl": "Kolor obramowania pomieszczenia", "pt": "Cor do contorno da divisão", "ru": "Цвет границы комнаты", "uk": "Колір межі кімнати", "zh-cn": "房间边框颜色"},
+  };
+
+  private mapSettingName(key: string, de: string, en: string) {
+    return { de, en, ...StateProjector.mapSettingLabels[key] };
+  }
+
+  private normalizeRoomColor(value: unknown): string {
+    if (typeof value !== "string") {
+      return "";
+    }
+
+    const color = value.trim();
+
+    return /^#[0-9a-f]{6}$/i.test(color) ? color : "";
+  }
+
+  private async readFloorRoomColors(
+    floorBase: string,
+  ): Promise<Map<string, {
+    color: string;
+    borderColor: string;
+  }>> {
+    const result = new Map<string, {
+      color: string;
+      borderColor: string;
+    }>();
+
+    const state = await this.adapter.getStateAsync(
+      `${floorBase}.roomColors`,
+    );
+
+    if (typeof state?.val !== "string" || !state.val.trim()) {
+      return result;
+    }
+
+    try {
+      const parsed: unknown = JSON.parse(state.val);
+
+      if (!parsed || typeof parsed !== "object" ||
+          Array.isArray(parsed)) {
+        return result;
+      }
+
+      for (const [id, entry] of Object.entries(parsed)) {
+        if (!entry || typeof entry !== "object" ||
+            Array.isArray(entry)) {
+          continue;
+        }
+
+        const data = entry as Record<string, unknown>;
+
+        result.set(id, {
+          color: this.normalizeRoomColor(data.color),
+          borderColor: this.normalizeRoomColor(data.borderColor),
+        });
+      }
+    } catch {
+      this.adapter.log.warn(
+        "Ignoring invalid stored room colors",
+      );
+    }
+
+    return result;
+  }
+
   private async applyStoredFloorRoomConfiguration(
     floorBase: string,
     rooms: Room[],
   ): Promise<Room[]> {
     const cached = await this.adapter.getStateAsync(`${floorBase}.snapshot`);
+    const roomColors = await this.readFloorRoomColors(floorBase);
     let previousRooms: Room[] = [];
     try {
       const parsed = JSON.parse(String(cached?.val ?? "{}"));
@@ -976,7 +1224,7 @@ export class StateProjector {
           (item) => item.id === room.id,
         )?.displayName;
         return {
-          ...room,
+          ...this.applyRoomColors(room, roomColors.get(room.id)),
           displayName:
             this.configuredRoomName(objectId) ||
             storedName ||
@@ -1017,6 +1265,9 @@ export class StateProjector {
     }
     this.selectedFloorIds.set(robotId, requestedId);
     await this.adapter.setStateAsync(
+      `devices.${objectId}.map.multiFloor.autoFollow`, !requestedId, true,
+    );
+    await this.adapter.setStateAsync(
       `devices.${objectId}.map.multiFloor.selectedId`,
       requestedId,
       true,
@@ -1029,7 +1280,7 @@ export class StateProjector {
       );
     }
     if (selected) {
-      await this.writeSnapshot(robotId, selected, false);
+      await this.writeSnapshot(robotId, selected, !requestedId);
     }
   }
 
@@ -1072,6 +1323,21 @@ export class StateProjector {
           : undefined,
         robotSizePercent: this.appearances.get(robotId)?.robotSizePercent,
         robotImageUrl: this.appearances.get(robotId)?.robotImageUrl,
+        trailColor: this.appearances.get(robotId)?.trailColor,
+        trailWidth: this.appearances.get(robotId)?.trailWidth,
+        trailOpacity: this.appearances.get(robotId)?.trailOpacity,
+        trailVisible: this.appearances.get(robotId)?.trailVisible,
+        roomOpacity: this.appearances.get(robotId)?.roomOpacity,
+        roomBorderWidth: this.appearances.get(robotId)?.roomBorderWidth,
+        roomLabelColor: this.appearances.get(robotId)?.roomLabelColor,
+        roomLabelSize: this.appearances.get(robotId)?.roomLabelSize,
+        roomLabelsVisible: this.appearances.get(robotId)?.roomLabelsVisible,
+        roomLabelOutlineColor: this.appearances.get(robotId)?.roomLabelOutlineColor,
+        roomLabelOutlineWidth: this.appearances.get(robotId)?.roomLabelOutlineWidth,
+        outlineColor: this.appearances.get(robotId)?.outlineColor,
+        outlineWidth: this.appearances.get(robotId)?.outlineWidth,
+        blockLineColor: this.appearances.get(robotId)?.blockLineColor,
+        blockLineWidth: this.appearances.get(robotId)?.blockLineWidth,
         trail: this.trailForMap(robotId, snapshot.mapId),
       },
     );
@@ -1127,6 +1393,11 @@ export class StateProjector {
     mapId: string,
     rooms: Room[],
   ): Promise<Room[]> {
+    const floorBase =
+      `${base}.map.floors.${toDeviceObjectId(mapId)}`;
+
+    const roomColors = await this.readFloorRoomColors(floorBase);
+
     return Promise.all(
       rooms.map(async (room) => {
         const roomBase = `${base}.rooms.${toDeviceObjectId(room.id)}`;
@@ -1158,7 +1429,7 @@ export class StateProjector {
         const storedGroup =
           typeof groupState?.val === "string" ? groupState.val.trim() : "";
         return {
-          ...room,
+          ...this.applyRoomColors(room, roomColors.get(room.id)),
           displayName: storedName || room.displayName,
           groupId: storedGroup || room.groupId,
         };
@@ -1305,6 +1576,18 @@ export class StateProjector {
       typeof selectedFloorState?.val === "string"
         ? selectedFloorState.val.trim()
         : "",
+    );
+    const followId = `devices.${id}.map.multiFloor.autoFollow`;
+    await this.adapter.extendObjectAsync(followId, {
+      type: "state",
+      common: {
+        name: { de: "Aktiver Etage folgen", en: "Follow active floor" },
+        type: "boolean", role: "switch", read: true, write: true, def: true,
+      },
+      native: {},
+    });
+    await this.adapter.setStateAsync(
+      followId, !this.selectedFloorIds.get(robot.id), true,
     );
     if (!selectedFloorState) {
       await this.adapter.setStateAsync(
@@ -1456,6 +1739,198 @@ export class StateProjector {
       },
       native: {},
     });
+    for (const [key, name, english, type, role, def, limits] of [
+      [
+        "outlineColor", "Außenkonturfarbe", "Map outline color",
+        "string", "level.color.rgb", "#64748b", {},
+      ],
+      [
+        "outlineWidth", "Außenkonturbreite", "Map outline width",
+        "number", "level", 2, { min: 0, max: 10, step: 0.1, unit: "px" },
+      ],
+      [
+        "blockLineColor", "Sperrlinienfarbe", "Barrier color",
+        "string", "level.color.rgb", "#ef4444", {},
+      ],
+      [
+        "blockLineWidth", "Sperrlinienbreite", "Barrier width",
+        "number", "level", 2, { min: 0, max: 10, step: 0.1, unit: "px" },
+      ],
+      [
+        "trailColor", "Fahrspurfarbe", "Cleaning trail color",
+        "string", "level.color.rgb", "#ff3b30", {},
+      ],
+      [
+        "trailWidth", "Fahrspurbreite", "Cleaning trail width",
+        "number", "level", 1.5,
+        { min: 0.5, max: 10, step: 0.1, unit: "px" },
+      ],
+      [
+        "trailOpacity", "Fahrspurdeckkraft", "Cleaning trail opacity",
+        "number", "level", 65,
+        { min: 0, max: 100, step: 1, unit: "%" },
+      ],
+      [
+        "trailVisible", "Fahrspur sichtbar", "Show cleaning trail",
+        "boolean", "switch", true, {},
+      ],
+      [
+        "roomOpacity", "Raumdeckkraft", "Room fill opacity",
+        "number", "level", 100,
+        { min: 0, max: 100, step: 1, unit: "%" },
+      ],
+      [
+        "roomBorderWidth", "Raumkonturbreite", "Room border width",
+        "number", "level", 1.5,
+        { min: 0, max: 10, step: 0.1, unit: "px" },
+      ],
+      [
+        "roomLabelColor", "Raumschriftfarbe", "Room label color",
+        "string", "level.color.rgb", "", {},
+      ],
+      [
+        "roomLabelSize", "Raumschriftgröße", "Room label size",
+        "number", "level", 100,
+        { min: 50, max: 200, step: 1, unit: "%" },
+      ],
+      [
+        "roomLabelsVisible", "Raumnamen sichtbar", "Show room labels",
+        "boolean", "switch", true, {},
+      ],
+      [
+        "roomLabelOutlineColor", "Schriftkonturfarbe", "Label outline color",
+        "string", "level.color.rgb", "#000000", {},
+      ],
+      [
+        "roomLabelOutlineWidth", "Schriftkonturbreite", "Label outline width",
+        "number", "level", 0,
+        { min: 0, max: 5, step: 0.1, unit: "px" },
+      ],
+    ] as const) {
+      await this.adapter.extendObjectAsync(`${base}.${key}`, {
+        type: "state",
+        common: {
+          name: this.mapSettingName(key, name, english),
+          type,
+          role,
+          read: true,
+          write: true,
+          def,
+          ...limits,
+        },
+        native: {},
+      });
+    }
+
+    const [colorState, widthState, opacityState, visibleState] =
+      await Promise.all([
+        this.adapter.getStateAsync(`${base}.trailColor`),
+        this.adapter.getStateAsync(`${base}.trailWidth`),
+        this.adapter.getStateAsync(`${base}.trailOpacity`),
+        this.adapter.getStateAsync(`${base}.trailVisible`),
+      ]);
+
+    const [roomOpacityState, roomBorderWidthState] =
+      await Promise.all([
+        this.adapter.getStateAsync(`${base}.roomOpacity`),
+        this.adapter.getStateAsync(`${base}.roomBorderWidth`),
+      ]);
+
+    const roomOpacity = this.normalizeTrailNumber(
+      roomOpacityState?.val, 0, 100, 100,
+    );
+
+    const roomBorderWidth = this.normalizeTrailNumber(
+      roomBorderWidthState?.val, 0, 10, 1.5,
+    );
+
+    const [
+      labelColorState,
+      labelSizeState,
+      labelsVisibleState,
+      labelOutlineColorState,
+      labelOutlineWidthState,
+      outlineColorState,
+      outlineWidthState,
+      blockLineColorState,
+      blockLineWidthState,
+    ] = await Promise.all([
+      this.adapter.getStateAsync(`${base}.roomLabelColor`),
+      this.adapter.getStateAsync(`${base}.roomLabelSize`),
+      this.adapter.getStateAsync(`${base}.roomLabelsVisible`),
+      this.adapter.getStateAsync(`${base}.roomLabelOutlineColor`),
+      this.adapter.getStateAsync(`${base}.roomLabelOutlineWidth`),
+      this.adapter.getStateAsync(`${base}.outlineColor`),
+      this.adapter.getStateAsync(`${base}.outlineWidth`),
+      this.adapter.getStateAsync(`${base}.blockLineColor`),
+      this.adapter.getStateAsync(`${base}.blockLineWidth`),
+    ]);
+
+    const roomLabelColor =
+      this.normalizeRoomColor(labelColorState?.val);
+
+    const roomLabelSize = this.normalizeTrailNumber(
+      labelSizeState?.val, 50, 200, 100,
+    );
+
+    const roomLabelsVisible =
+      typeof labelsVisibleState?.val === "boolean"
+        ? labelsVisibleState.val
+        : true;
+
+    const roomLabelOutlineColor =
+      this.normalizeRoomColor(labelOutlineColorState?.val) ||
+      "#000000";
+
+    const roomLabelOutlineWidth = this.normalizeTrailNumber(
+      labelOutlineWidthState?.val, 0, 5, 0,
+    );
+
+    const outlineColor =
+      this.normalizeRoomColor(outlineColorState?.val) || "#64748b";
+    const outlineWidth =
+      this.normalizeTrailNumber(outlineWidthState?.val, 0, 10, 2);
+    const blockLineColor =
+      this.normalizeRoomColor(blockLineColorState?.val) || "#ef4444";
+    const blockLineWidth =
+      this.normalizeTrailNumber(blockLineWidthState?.val, 0, 10, 2);
+
+    const trailColor = this.normalizeTrailColor(colorState?.val);
+    const trailWidth = this.normalizeTrailNumber(
+      widthState?.val, 0.5, 10, 1.5,
+    );
+    const trailOpacity = this.normalizeTrailNumber(
+      opacityState?.val, 0, 100, 65,
+    );
+    const trailVisible =
+      typeof visibleState?.val === "boolean"
+        ? visibleState.val
+        : true;
+
+    for (const [key, state, value] of [
+      ["trailColor", colorState, trailColor],
+      ["trailWidth", widthState, trailWidth],
+      ["trailOpacity", opacityState, trailOpacity],
+      ["trailVisible", visibleState, trailVisible],
+      ["roomOpacity", roomOpacityState, roomOpacity],
+      ["roomBorderWidth", roomBorderWidthState, roomBorderWidth],
+      ["roomLabelColor", labelColorState, roomLabelColor],
+      ["roomLabelSize", labelSizeState, roomLabelSize],
+      ["roomLabelsVisible", labelsVisibleState, roomLabelsVisible],
+      ["roomLabelOutlineColor", labelOutlineColorState, roomLabelOutlineColor],
+      ["roomLabelOutlineWidth", labelOutlineWidthState, roomLabelOutlineWidth],
+      ["outlineColor", outlineColorState, outlineColor],
+      ["outlineWidth", outlineWidthState, outlineWidth],
+      ["blockLineColor", blockLineColorState, blockLineColor],
+      ["blockLineWidth", blockLineWidthState, blockLineWidth],
+    ] as const) {
+      if (!state || state.val !== value || !state.ack) {
+        await this.adapter.setStateAsync(
+          `${base}.${key}`, value, true,
+        );
+      }
+    }
+
     const [sizeState, urlState] = await Promise.all([
       this.adapter.getStateAsync(`${base}.robotSize`),
       this.adapter.getStateAsync(`${base}.robotImageURL`),
@@ -1464,7 +1939,25 @@ export class StateProjector {
     const robotSizePercent = this.normalizeRobotSize(sizeState?.val);
     const robotImageUrl =
       typeof urlState?.val === "string" ? urlState.val.trim() : defaultUrl;
-    this.appearances.set(robot.id, { robotSizePercent, robotImageUrl });
+    this.appearances.set(robot.id, {
+      robotSizePercent,
+      robotImageUrl,
+      trailColor,
+      trailWidth,
+      trailOpacity,
+      trailVisible,
+      roomOpacity,
+      roomBorderWidth,
+      roomLabelColor,
+      roomLabelSize,
+      roomLabelsVisible,
+      roomLabelOutlineColor,
+      roomLabelOutlineWidth,
+      outlineColor,
+      outlineWidth,
+      blockLineColor,
+      blockLineWidth,
+    });
     if (!sizeState) {
       await this.adapter.setStateAsync(
         `${base}.robotSize`,
@@ -1481,6 +1974,31 @@ export class StateProjector {
     }
   }
 
+  private normalizeTrailColor(value: unknown): string {
+    return typeof value === "string" &&
+      /^#[0-9a-f]{6}$/i.test(value.trim())
+        ? value.trim()
+        : "#ff3b30";
+  }
+
+  private normalizeTrailNumber(
+    value: unknown,
+    min: number,
+    max: number,
+    fallback: number,
+  ): number {
+    if (
+      typeof value !== "number" &&
+      !(typeof value === "string" && value.trim())
+    ) {
+      return fallback;
+    }
+    const number = Number(value);
+    return Number.isFinite(number)
+      ? Math.max(min, Math.min(max, number))
+      : fallback;
+  }
+
   private async handleAppearanceChange(
     robotId: string,
     objectId: string,
@@ -1490,28 +2008,181 @@ export class StateProjector {
     const current = this.appearances.get(robotId) ?? {
       robotSizePercent: 1.8,
       robotImageUrl: "",
+      trailColor: "#ff3b30",
+      trailWidth: 1.5,
+      trailOpacity: 65,
+      trailVisible: true,
+      roomOpacity: 100,
+      roomBorderWidth: 1.5,
+      roomLabelColor: "",
+      roomLabelSize: 100,
+      roomLabelsVisible: true,
+      roomLabelOutlineColor: "#000000",
+      roomLabelOutlineWidth: 0,
+      outlineColor: "#64748b",
+      outlineWidth: 2,
+      blockLineColor: "#ef4444",
+      blockLineWidth: 2,
     };
-    if (property === "robotSize") {
-      current.robotSizePercent = this.normalizeRobotSize(value);
-    } else if (property === "robotImageURL") {
-      current.robotImageUrl =
-        typeof value === "string" || typeof value === "number"
-          ? String(value).trim()
-          : "";
-    } else {
-      return;
+
+    let normalized: string | number | boolean;
+
+    switch (property) {
+      case "robotSize":
+        current.robotSizePercent = this.normalizeRobotSize(value);
+        normalized = current.robotSizePercent;
+        break;
+
+      case "robotImageURL":
+        current.robotImageUrl =
+          typeof value === "string" || typeof value === "number"
+            ? String(value).trim()
+            : "";
+        normalized = current.robotImageUrl;
+        break;
+
+      case "trailColor":
+        current.trailColor = this.normalizeTrailColor(value);
+        normalized = current.trailColor;
+        break;
+
+      case "trailWidth":
+        current.trailWidth = this.normalizeTrailNumber(
+          value, 0.5, 10, 1.5,
+        );
+        normalized = current.trailWidth;
+        break;
+
+      case "trailOpacity":
+        current.trailOpacity = this.normalizeTrailNumber(
+          value, 0, 100, 65,
+        );
+        normalized = current.trailOpacity;
+        break;
+
+      case "trailVisible":
+        if (typeof value === "boolean") {
+          current.trailVisible = value;
+        }
+        normalized = current.trailVisible;
+        break;
+
+      case "roomOpacity":
+        current.roomOpacity = this.normalizeTrailNumber(
+          value, 0, 100, 100,
+        );
+        normalized = current.roomOpacity;
+        break;
+
+      case "roomBorderWidth":
+        current.roomBorderWidth = this.normalizeTrailNumber(
+          value, 0, 10, 1.5,
+        );
+        normalized = current.roomBorderWidth;
+        break;
+
+      case "roomLabelColor":
+        current.roomLabelColor = this.normalizeRoomColor(value);
+        normalized = current.roomLabelColor;
+        break;
+
+      case "roomLabelSize":
+        current.roomLabelSize = this.normalizeTrailNumber(
+          value, 50, 200, 100,
+        );
+        normalized = current.roomLabelSize;
+        break;
+
+      case "roomLabelsVisible":
+        if (typeof value === "boolean") {
+          current.roomLabelsVisible = value;
+        }
+        normalized = current.roomLabelsVisible;
+        break;
+
+      case "roomLabelOutlineColor":
+        current.roomLabelOutlineColor =
+          this.normalizeRoomColor(value) || "#000000";
+        normalized = current.roomLabelOutlineColor;
+        break;
+
+      case "roomLabelOutlineWidth":
+        current.roomLabelOutlineWidth = this.normalizeTrailNumber(
+          value, 0, 5, 0,
+        );
+        normalized = current.roomLabelOutlineWidth;
+        break;
+
+      case "outlineColor":
+        current.outlineColor = this.normalizeRoomColor(value) || "#64748b";
+        normalized = current.outlineColor;
+        break;
+
+      case "outlineWidth":
+        current.outlineWidth = this.normalizeTrailNumber(value, 0, 10, 2);
+        normalized = current.outlineWidth;
+        break;
+
+      case "blockLineColor":
+        current.blockLineColor = this.normalizeRoomColor(value) || "#ef4444";
+        normalized = current.blockLineColor;
+        break;
+
+      case "blockLineWidth":
+        current.blockLineWidth = this.normalizeTrailNumber(value, 0, 10, 2);
+        normalized = current.blockLineWidth;
+        break;
+
+      default:
+        return;
     }
+
     this.appearances.set(robotId, current);
+
     await this.adapter.setStateAsync(
       `devices.${objectId}.appearance.${property}`,
-      property === "robotSize"
-        ? current.robotSizePercent
-        : current.robotImageUrl,
+      normalized,
       true,
     );
-    const snapshot = this.latestSnapshots.get(robotId);
-    if (snapshot) {
-      await this.writeSnapshot(robotId, snapshot);
+
+    const selectedId = this.selectedFloorIds.get(robotId);
+    const latest = this.latestSnapshots.get(robotId);
+    const selected = selectedId
+      ? this.floorSnapshots.get(robotId)?.get(selectedId)
+      : undefined;
+
+    if (selected && selected.mapId !== latest?.mapId) {
+      await this.writeSnapshot(robotId, selected, false);
+    } else if (latest) {
+      await this.writeSnapshot(robotId, latest);
+    }
+
+    const displayedId = selected?.mapId ?? latest?.mapId;
+    const floors = this.floorSnapshots.get(robotId);
+    if (floors) {
+      for (const floor of floors.values()) {
+        if (floor.mapId === displayedId) {
+          continue;
+        }
+        const floorBase = `devices.${objectId}.map.floors.${toDeviceObjectId(floor.mapId)}`;
+        const rooms = await this.applyStoredFloorRoomConfiguration(
+          floorBase, floor.rooms,
+        );
+        if (this.displayedSnapshot(robotId)?.mapId === floor.mapId ||
+            floors.get(floor.mapId) !== floor) {
+          continue;
+        }
+        const svg = this.renderer.render(
+          { ...floor, rooms },
+          this.rotations.get(robotId) ?? 0,
+          { ...this.appearances.get(robotId) },
+        );
+        const html = `<div class="ecovacs-map-widget" style="display:block;width:100%;height:100%;overflow:hidden">${svg}</div>`;
+        await Promise.all([
+          this.adapter.setStateAsync(`${floorBase}.svg`, svg, true),
+          this.adapter.setStateAsync(`${floorBase}.html`, html, true),
+        ]);
+      }
     }
   }
 
@@ -2113,6 +2784,43 @@ export class StateProjector {
         },
         native: {},
       });
+      for (const [key, name, english] of [
+        ["color", "Individuelle Raumfarbe", "Custom room color"],
+        ["borderColor", "Raumkonturfarbe", "Room border color"],
+      ] as const) {
+        const colorPath = `${path}.${key}`;
+
+        await this.adapter.extendObjectAsync(colorPath, {
+          type: "state",
+          common: {
+            name: this.mapSettingName(key, name, english),
+            type: "string",
+            role: "level.color.rgb",
+            read: true,
+            write: true,
+            def: "",
+          },
+          native: {},
+        });
+
+        const colorState = await this.adapter.getStateAsync(
+          colorPath,
+        );
+
+        const configuredColor = this.normalizeRoomColor(room[key]);
+
+        if (
+          !colorState ||
+          (colorState.ack && colorState.val !== configuredColor)
+        ) {
+          await this.adapter.setStateAsync(
+            colorPath,
+            configuredColor,
+            true,
+          );
+        }
+      }
+
       await this.createButton(`${path}.clean`, "Raum reinigen");
       await this.adapter.extendObjectAsync(`${path}.selected`, {
         type: "state",
@@ -3584,7 +4292,7 @@ export class StateProjector {
   private async handleRobotStatus(
     robotId: string,
     status: string,
-    source: "clean" | "charge" | "station",
+    source: "clean" | "charge" | "station" | "workStation",
   ): Promise<void> {
     if (
       !this.robotObjectIds.has(robotId) ||
@@ -3593,10 +4301,15 @@ export class StateProjector {
     ) {
       return;
     }
+    const confirmedWorkStation = source === "workStation";
+    if (source === "workStation") {
+      source = "station";
+    }
     if (!(["clean", "charge", "station"] as string[]).includes(source)) {
       source = "clean";
     }
     let newTargetIds: string[] = [];
+
     let customAreaCoordinates: string | null = null;
     if (source === "clean" && status.includes("|")) {
       const [baseStatus, areaValues] = status.split("|", 2);
@@ -3689,7 +4402,11 @@ export class StateProjector {
         }
         return;
       }
-      if (livePosition && !this.isRobotAtDock(robotId)) {
+      if (
+        !confirmedWorkStation &&
+        livePosition &&
+        !this.isRobotAtDock(robotId)
+      ) {
         return;
       }
     }
@@ -3842,6 +4559,7 @@ export class StateProjector {
     // station state replace the current cleaning or completion report.
     if (
       source === "station" &&
+      !confirmedWorkStation &&
       (classification === "washing" || classification === "drying") &&
       this.cleaningActive.has(robotId) &&
       !this.isRobotAtDock(robotId)
@@ -3981,6 +4699,17 @@ export class StateProjector {
       await this.announceDockRoomTraversal(robotId);
     }
     const runtime = previousRuntime;
+
+    // Native WorkState can confirm final drying before
+    // the map position catches up with the dock.
+    const confirmedFinalDrying =
+      confirmedWorkStation &&
+      classification === "drying" &&
+      this.returningActive.has(robotId) &&
+      this.classifyStatus(
+        String(runtime.station ?? ""),
+      ) === "washing";
+
     runtime[source] = status;
     if (source === "charge" && classification === "charging") {
       runtime.clean = "idle";
@@ -4040,8 +4769,14 @@ export class StateProjector {
     if (
       effectiveClass === "drying" &&
       this.cleaningActive.has(robotId) &&
-      this.isRobotAtDock(robotId)
+      (this.isRobotAtDock(robotId) || confirmedFinalDrying)
     ) {
+      if (
+        confirmedFinalDrying &&
+        this.classifyStatus(String(runtime.clean ?? "")) === "returning"
+      ) {
+        runtime.clean = "idle";
+      }
       // Drying is a post-cleaning station process. At this point the cleaned
       // custom area and its trail must disappear, while the drying report
       // itself remains the visible current status.
@@ -4295,6 +5030,16 @@ export class StateProjector {
   }
 
   private addTrailPoint(robotId: string, point: Point): void {
+    // Ignore position jitter during confirmed station work. Keep the
+    // session open so an intermediate wash can resume the same trail.
+    const runtime = this.runtimeStatuses.get(robotId);
+    if (
+      runtime && /^(washing|drying|emptying)$/i.test(runtime.station ?? "") &&
+      /^(idle|charging|returning)$/i.test(runtime.clean ?? "") &&
+      (this.returningActive.has(robotId) || this.isRobotAtDock(robotId))
+    ) {
+      return;
+    }
     const trail = this.trails.get(robotId) ?? [];
     const last = trail[trail.length - 1];
     if (!last || Math.hypot(last.x - point.x, last.y - point.y) >= 1) {

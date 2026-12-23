@@ -54,7 +54,7 @@ export interface RobotTransport {
   ): () => void;
   requestSettings?(): void;
   onStatusUpdate?(
-    listener: (status: string, source: "clean" | "charge" | "station") => void,
+    listener: (status: string, source: "clean" | "charge" | "station" | "workStation") => void,
   ): () => void;
   onTelemetryUpdate?(
     listener: (path: string, value: RobotTelemetryValue) => void,
@@ -125,6 +125,8 @@ export interface Room {
   polygon: Point[];
   center: Point | null;
   groupId: string | null;
+  color?: string;
+  borderColor?: string;
 }
 
 /** Represents a group of rooms used for cleaning selections. */

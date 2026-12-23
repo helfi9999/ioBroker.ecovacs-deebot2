@@ -29,6 +29,21 @@ export interface SvgRenderOptions {
   robotSizePercent?: number;
   robotImageUrl?: string;
   trail?: Point[];
+  trailColor?: string;
+  trailWidth?: number;
+  trailOpacity?: number;
+  trailVisible?: boolean;
+  roomOpacity?: number;
+  roomBorderWidth?: number;
+  roomLabelColor?: string;
+  roomLabelSize?: number;
+  roomLabelsVisible?: boolean;
+  roomLabelOutlineColor?: string;
+  roomLabelOutlineWidth?: number;
+  outlineColor?: string;
+  outlineWidth?: number;
+  blockLineColor?: string;
+  blockLineWidth?: number;
 }
 
 /** Generates SVG maps with rooms, robot markers, and controls. */
@@ -120,10 +135,14 @@ export class SvgRenderer {
       )
       .join("");
     const outlines = this.mapLines(
-      input.outlines, "map-outline", "#64748b",
+      input.outlines, "map-outline",
+      this.validRoomColor(options.outlineColor) ?? "#64748b",
+      options.outlineWidth,
     );
     const blockLines = this.mapLines(
-      input.blockLines, "map-block-line", "#ef4444",
+      input.blockLines, "map-block-line",
+      this.validRoomColor(options.blockLineColor) ?? "#ef4444",
+      options.blockLineWidth,
     );
     const dock = input.dockPosition
       ? this.dock(input.dockPosition, markerSize)
@@ -137,10 +156,14 @@ export class SvgRenderer {
         )
       : "";
     const customArea = this.customArea(options.customArea, baseMarkerSize);
-    const trail = this.trail(options.trail);
-    const labels = [...groupedRooms.values()]
-      .map((group) => this.roomLabel(group, angle, labelScale))
-      .join("");
+    const trail = this.trail(options.trail, options);
+    const labels = options.roomLabelsVisible === false
+      ? ""
+      : [...groupedRooms.values()]
+          .map((group) =>
+            this.roomLabel(group, angle, labelScale, options),
+          )
+          .join("");
     const svgTouchStyle = options.customArea?.active
       ? ";touch-action:none;overscroll-behavior:contain;-webkit-user-select:none;user-select:none"
       : "";
@@ -154,14 +177,21 @@ export class SvgRenderer {
     lines: MapOutlinePoint[][] | undefined,
     className: string,
     color: string,
+    width?: number,
   ): string {
+    const thickness = typeof width === "number" && Number.isFinite(width)
+      ? Math.max(0, Math.min(10, width))
+      : 2;
+    if (thickness === 0) {
+      return "";
+    }
     return (lines ?? []).map(line => {
       const path = line.map((point, index) =>
         (index === 0 || point.connected === false ? "M" : "L") +
         this.n(point.x) + " " + this.n(point.y),
       ).join(" ");
 
-      return `<path class="${className}" d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+      return `<path class="${className}" d="${path}" fill="none" stroke="${color}" stroke-width="${thickness}" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
     }).join("");
   }
 
@@ -178,8 +208,38 @@ export class SvgRenderer {
     const displayName = grouped
       ? drawable[0].groupId!
       : drawable[0].displayName;
+    const roomOpacity =
+      typeof options.roomOpacity === "number" &&
+      Number.isFinite(options.roomOpacity)
+        ? Math.max(0, Math.min(100, options.roomOpacity)) / 100
+        : 1;
+
+    const roomBorderWidth =
+      typeof options.roomBorderWidth === "number" &&
+      Number.isFinite(options.roomBorderWidth)
+        ? Math.max(0, Math.min(10, options.roomBorderWidth))
+        : 1.5;
+
     const selectedIds = new Set(options.selectedRoomIds ?? []);
     const selected = drawable.every((room) => selectedIds.has(room.id));
+
+    // Keep grouped rooms visually consistent regardless of input order.
+    const orderedRooms = [...drawable].sort(
+      (left, right) =>
+        left.id.localeCompare(right.id, undefined, { numeric: true }),
+    );
+
+    const roomColor =
+      orderedRooms
+        .map((room) => this.validRoomColor(room.color))
+        .find((color) => color !== undefined) ??
+      this.colors[colorIndex];
+
+    const borderColor =
+      orderedRooms
+        .map((room) => this.validRoomColor(room.borderColor))
+        .find((color) => color !== undefined) ??
+      this.strokes[colorIndex];
     const click = options.roomStateBase
       ? this.clickScript(
           drawable.map((room) => room.id),
@@ -199,10 +259,18 @@ export class SvgRenderer {
           )
           .join(" ")} Z`;
         const fill = selected
-          ? this.lighten(this.colors[colorIndex], 0.48)
-          : this.colors[colorIndex];
-        const stroke = selected ? "#ffffff" : this.strokes[colorIndex];
-        return `<path data-room-id="${this.escape(room.id)}" d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${selected ? 4 : 1.5}" vector-effect="non-scaling-stroke"/>`;
+          ? this.lighten(roomColor, 0.48)
+          : roomColor;
+        const stroke = selected ? "#ffffff" : borderColor;
+
+        const strokeWidth = selected
+          ? Math.max(4, roomBorderWidth)
+          : roomBorderWidth;
+
+        const fillOpacity = roomOpacity === 1
+          ? ""
+          : ` fill-opacity="${roomOpacity}"`;
+        return `<path data-room-id="${this.escape(room.id)}" d="${path}" fill="${fill}"${fillOpacity} stroke="${stroke}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke"/>`;
       })
       .join("");
     const roomIds = drawable.map((room) => room.id).join(",");
@@ -213,6 +281,7 @@ export class SvgRenderer {
     rooms: Room[],
     rotation: number,
     labelScale: number,
+    options: SvgRenderOptions,
   ): string {
     const drawable = rooms.filter((room) => room.polygon.length >= 3);
     if (!drawable.length) {
@@ -229,7 +298,33 @@ export class SvgRenderer {
     const displayName = grouped
       ? drawable[0].groupId!
       : drawable[0].displayName;
-    return `<text x="${this.n(center.x)}" y="${this.n(center.y)}" transform="rotate(${-rotation} ${this.n(center.x)} ${this.n(center.y)})" text-anchor="middle" dominant-baseline="middle" font-family="inherit" font-size="${this.n(labelScale)}em" font-style="inherit" font-weight="inherit" fill="currentColor" pointer-events="none">${this.escape(displayName)}</text>`;
+    const labelColor =
+      this.validRoomColor(options.roomLabelColor) ??
+      "currentColor";
+
+    const labelSize =
+      typeof options.roomLabelSize === "number" &&
+      Number.isFinite(options.roomLabelSize)
+        ? Math.max(50, Math.min(200, options.roomLabelSize))
+        : 100;
+
+    const outlineColor =
+      this.validRoomColor(options.roomLabelOutlineColor) ??
+      "#000000";
+
+    const outlineWidth =
+      typeof options.roomLabelOutlineWidth === "number" &&
+      Number.isFinite(options.roomLabelOutlineWidth)
+        ? Math.max(0, Math.min(5, options.roomLabelOutlineWidth))
+        : 0;
+
+    const fontScale = labelScale * (labelSize / 100);
+
+    const outline = outlineWidth > 0
+      ? ` stroke="${outlineColor}" stroke-width="${outlineWidth}" stroke-linejoin="round" paint-order="stroke fill" vector-effect="non-scaling-stroke"`
+      : "";
+
+    return `<text x="${this.n(center.x)}" y="${this.n(center.y)}" transform="rotate(${-rotation} ${this.n(center.x)} ${this.n(center.y)})" text-anchor="middle" dominant-baseline="middle" font-family="inherit" font-size="${this.n(fontScale)}em" font-style="inherit" font-weight="inherit" fill="${labelColor}"${outline} pointer-events="none">${this.escape(displayName)}</text>`;
   }
 
   private clickScript(
@@ -244,6 +339,18 @@ export class SvgRenderer {
         return `if(window.vis&&typeof vis.setValue==='function'){vis.setValue('${stateId}',${target});}else if(window.socket&&typeof socket.emit==='function'){socket.emit('setState','${stateId}',{val:${target},ack:false});}`;
       })
       .join("");
+  }
+
+  private validRoomColor(value: unknown): string | undefined {
+    if (typeof value !== "string") {
+      return undefined;
+    }
+
+    const color = value.trim();
+
+    return /^#[0-9a-f]{6}$/i.test(color)
+      ? color
+      : undefined;
   }
 
   private lighten(color: string, amount: number): string {
@@ -324,14 +431,41 @@ export class SvgRenderer {
     return `<g class="custom-area" data-state-id="${stateId}" style="pointer-events:auto;touch-action:none;user-select:none" onpointerdown="${down}" onpointermove="${move}" onpointerup="${up}" onmousedown="${down}" onmousemove="${move}" onmouseup="${up}" oncontextmenu="event.preventDefault();return false"><rect data-area="true" x="${this.n(left)}" y="${this.n(top)}" width="${this.n(right - left)}" height="${this.n(bottom - top)}" fill="#38bdf8" fill-opacity="0.22" stroke="#ffffff" stroke-width="3" stroke-dasharray="8 5" vector-effect="non-scaling-stroke" style="cursor:move;pointer-events:all;touch-action:none"/>${handles}</g>`;
   }
 
-  private trail(points?: Point[]): string {
-    if (!points || points.length < 2) {
+  private trail(
+    points: Point[] | undefined,
+    options: SvgRenderOptions,
+  ): string {
+    if (
+      options.trailVisible === false ||
+      !points ||
+      points.length < 2
+    ) {
       return "";
     }
+
+    const color =
+      typeof options.trailColor === "string" &&
+      /^#[0-9a-f]{6}$/i.test(options.trailColor.trim())
+        ? options.trailColor.trim()
+        : "#ff3b30";
+
+    const width =
+      typeof options.trailWidth === "number" &&
+      Number.isFinite(options.trailWidth)
+        ? Math.max(0.5, Math.min(10, options.trailWidth))
+        : 1.5;
+
+    const opacity =
+      typeof options.trailOpacity === "number" &&
+      Number.isFinite(options.trailOpacity)
+        ? Math.max(0, Math.min(100, options.trailOpacity)) / 100
+        : 0.65;
+
     const values = points
       .map((point) => `${this.n(point.x)},${this.n(-point.y)}`)
       .join(" ");
-    return `<polyline class="cleaning-trail" points="${values}" fill="none" stroke="#ff3b30" stroke-width="1.5" stroke-opacity="0.65" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+
+    return `<polyline class="cleaning-trail" points="${values}" fill="none" stroke="${color}" stroke-width="${width}" stroke-opacity="${opacity}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
   }
 
   private robot(
