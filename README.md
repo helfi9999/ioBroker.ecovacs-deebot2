@@ -176,7 +176,7 @@ available for testing.
 
 ## License
 
-Copyright (c) 2026 Thomas H. (helfi9999@gmail.com). Distributed under **GPL-3.0-only**;
+Copyright (c) 2026-2027 Thomas H. (helfi9999@gmail.com). Distributed under **GPL-3.0-only**;
 see [LICENSE](LICENSE). Original MIT notices for the earlier map project and
 the Ecovacs adapter reference are preserved in [licenses](licenses).
 
